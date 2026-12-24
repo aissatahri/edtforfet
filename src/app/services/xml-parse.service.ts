@@ -1,5 +1,13 @@
 import { Injectable } from '@angular/core';
 
+// An activity can be attended by several student sets at once: they are kept in one
+// "students" string, so display and cell merging work as for a single set
+const STUDENTS_SEPARATOR = ' + ';
+
+export function splitStudents(students: string): string[] {
+  return students ? students.split(STUDENTS_SEPARATOR) : [];
+}
+
 @Injectable({ providedIn: 'root' })
 export class XmlParseService {
   constructor() {}
@@ -183,7 +191,10 @@ export class XmlParseService {
           const hEl = hourNodes[h];
           const hourName = hEl.getAttribute('name') || '';
           const subj = hEl.getElementsByTagName('Subject')[0]?.getAttribute('name') || '';
-          const students = hEl.getElementsByTagName('Students')[0]?.getAttribute('name') || '';
+          const students = Array.from(hEl.getElementsByTagName('Students'))
+            .map(el => el.getAttribute('name') || '')
+            .filter(Boolean)
+            .join(STUDENTS_SEPARATOR);
           const room = hEl.getElementsByTagName('Room')[0]?.getAttribute('name') || hEl.getElementsByTagName('Room')[0]?.textContent?.trim() || '';
           
           // Only add hours that have content
@@ -212,7 +223,10 @@ export class XmlParseService {
       const id = Number(this.textOf(act, 'Id')) || null;
       const teacher = this.textOf(act, 'Teacher') || '';
       const subject = this.textOf(act, 'Subject') || '';
-      const students = this.textOf(act, 'Students') || '';
+      const students = Array.from(act.getElementsByTagName('Students'))
+        .map(el => el.textContent?.trim() || '')
+        .filter(Boolean)
+        .join(STUDENTS_SEPARATOR);
       const duration = Number(this.textOf(act, 'Duration')) || 1;
       // Note: .fet activities don't have day/hour/room assigned yet
       // They will be in ConstraintActivityPreferredRoom constraints
@@ -331,8 +345,9 @@ export class XmlParseService {
       // Find all activities for this subgroup
       for (const activity of activities) {
         // Match activities for this specific subgroup OR for the parent class (common courses)
-        const matchesSubgroup = activity.students === subgroup.name;
-        const matchesParentClass = activity.students === parentClass && subgroup.name.includes(':');
+        const studentSets = splitStudents(activity.students);
+        const matchesSubgroup = studentSets.includes(subgroup.name);
+        const matchesParentClass = studentSets.includes(parentClass) && subgroup.name.includes(':');
         
         if ((matchesSubgroup || matchesParentClass) && activity.day && activity.hour) {
           if (!dayMap.has(activity.day)) {

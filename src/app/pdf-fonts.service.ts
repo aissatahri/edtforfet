@@ -1,43 +1,37 @@
 import { Injectable } from '@angular/core';
 import jsPDF from 'jspdf';
 
+// Fonts shipped in assets/fonts that contain the Arabic glyphs jsPDF needs
+export const PDF_FONTS: Record<string, string> = {
+  'Amiri': 'Amiri.ttf',
+  'Noto Sans Arabic': 'NotoSansArabic2.ttf'
+};
+export const DEFAULT_PDF_FONT = 'Amiri';
+
 @Injectable({
   providedIn: 'root'
 })
 export class PdfFontsService {
-  private fontCache: { amiri: string } | null = null;
+  private fontCache = new Map<string, string>(); // file name -> base64
 
-  async loadFonts(doc: jsPDF): Promise<void> {
+  async loadFonts(doc: jsPDF, fontName: string): Promise<void> {
+    const fileName = PDF_FONTS[fontName];
     try {
-      // Load fonts from cache or fetch them
-      if (!this.fontCache) {
-        console.log('📥 Chargement de la police Amiri...');
-        
-        // Load Amiri font
-        const amiriResponse = await fetch('/assets/fonts/Amiri.ttf');
-        if (!amiriResponse.ok) {
-          throw new Error(`Échec du chargement d'Amiri: ${amiriResponse.status}`);
+      let base64 = this.fontCache.get(fileName);
+      if (!base64) {
+        const response = await fetch(`/assets/fonts/${fileName}`);
+        if (!response.ok) {
+          throw new Error(`Échec du chargement de ${fontName}: ${response.status}`);
         }
-        const amiriBuffer = await amiriResponse.arrayBuffer();
-        console.log(`✅ Amiri chargé: ${amiriBuffer.byteLength} bytes`);
-        const amiriBase64 = this.arrayBufferToBase64(amiriBuffer);
-        
-        // Cache the font
-        this.fontCache = {
-          amiri: amiriBase64
-        };
-        
-        console.log('✅ Police mise en cache');
+        base64 = this.arrayBufferToBase64(await response.arrayBuffer());
+        this.fontCache.set(fileName, base64);
       }
-      
+
       // Add font to this specific jsPDF instance for all styles
-      doc.addFileToVFS('Amiri.ttf', this.fontCache.amiri);
-      doc.addFont('Amiri.ttf', 'Amiri', 'normal');
-      doc.addFont('Amiri.ttf', 'Amiri', 'bold');
-      doc.addFont('Amiri.ttf', 'Amiri', 'italic');
-      doc.addFont('Amiri.ttf', 'Amiri', 'bolditalic');
-      
-      console.log('✅ Police Amiri enregistrée pour tous les styles');
+      doc.addFileToVFS(fileName, base64);
+      for (const style of ['normal', 'bold', 'italic', 'bolditalic']) {
+        doc.addFont(fileName, fontName, style);
+      }
     } catch (error) {
       console.error('❌ Erreur lors du chargement de la police:', error);
       // Fallback to helvetica if font fails to load
@@ -56,6 +50,6 @@ export class PdfFontsService {
 
   // Reset fonts cache (useful for testing)
   resetFonts(): void {
-    this.fontCache = null;
+    this.fontCache.clear();
   }
 }

@@ -225,8 +225,8 @@
                   [class.has-activity]="slot.activity">
                 <div *ngIf="slot.activity" class="slot-content">
                   <div class="slot-subject">{{ slot.activity.subject }}</div>
-                  <div class="slot-students">{{ slot.activity.students }}</div>
-                  <div class="slot-room">{{ slot.activity.room }}</div>
+                  <div class="slot-students">{{ getDisplayName('class', slot.activity.students) }}</div>
+                  <div class="slot-room">{{ getDisplayName('room', slot.activity.room) }}</div>
                 </div>
               </td>
             </tr>
@@ -258,8 +258,8 @@
                         [class.has-activity]="slotData.activity">
                       <div *ngIf="slotData.activity" class="slot-content">
                         <div class="slot-subject">{{ slotData.activity.subject }}</div>
-                        <div class="slot-students">{{ slotData.activity.students }}</div>
-                        <div class="slot-room">{{ slotData.activity.room }}</div>
+                        <div class="slot-students">{{ getDisplayName('class', slotData.activity.students) }}</div>
+                        <div class="slot-room">{{ getDisplayName('room', slotData.activity.room) }}</div>
                       </div>
                     </td>
                   </tr>
@@ -384,20 +384,20 @@
                 <ng-container *ngIf="areAllCellsIdentical(c.cells); else showAllCells">
                   <div class="cell-content">
                     <div class="subject">{{ c.cells[0].subject || '-' }}</div>
-                    <div class="room" *ngIf="c.cells[0].room && entityMode !== 'room'">{{ c.cells[0].room }}</div>
-                    <div class="students" *ngIf="c.cells[0].students && (entityMode === 'teacher' || entityMode === 'room')">{{ c.cells[0].students }}</div>
-                    <div class="teacher" *ngIf="c.cells[0].teacher && (entityMode === 'class' || entityMode === 'room')">{{ c.cells[0].teacher }}</div>
+                    <div class="room" *ngIf="c.cells[0].room && entityMode !== 'room'">{{ getDisplayName('room', c.cells[0].room) }}</div>
+                    <div class="students" *ngIf="c.cells[0].students && (entityMode === 'teacher' || entityMode === 'room')">{{ getDisplayName('class', c.cells[0].students) }}</div>
+                    <div class="teacher" *ngIf="c.cells[0].teacher && (entityMode === 'class' || entityMode === 'room')">{{ getDisplayName('teacher', c.cells[0].teacher) }}</div>
                   </div>
                 </ng-container>
                 <ng-template #showAllCells>
                   <div class="cell-content" *ngFor="let cellItem of c.cells; let isLast = last">
                     <div class="subject">{{ cellItem.subject || '-' }}</div>
                     <div class="room" *ngIf="cellItem.room && entityMode !== 'room'">
-                      {{ cellItem.room }}
+                      {{ getDisplayName('room', cellItem.room) }}
                       <strong *ngIf="cellItem.groupSuffix" class="group-suffix"> ({{ cellItem.groupSuffix }})</strong>
                     </div>
-                    <div class="students" *ngIf="cellItem.students && (entityMode === 'teacher' || entityMode === 'room')">{{ cellItem.students }}</div>
-                    <div class="teacher" *ngIf="cellItem.teacher && (entityMode === 'class' || entityMode === 'room')">{{ cellItem.teacher }}</div>
+                    <div class="students" *ngIf="cellItem.students && (entityMode === 'teacher' || entityMode === 'room')">{{ getDisplayName('class', cellItem.students) }}</div>
+                    <div class="teacher" *ngIf="cellItem.teacher && (entityMode === 'class' || entityMode === 'room')">{{ getDisplayName('teacher', cellItem.teacher) }}</div>
                     <hr *ngIf="!isLast" style="margin: 5px 0; border: 1px solid #ccc;">
                   </div>
                 </ng-template>
@@ -533,11 +533,7 @@
           <label>🔤 خط PDF (للطباعة):</label>
             <select [(ngModel)]="config.pdfFont" class="font-selector">
               <option value="Amiri">Amiri (تقليدي - موصى به)</option>
-              <option value="Tahoma">Tahoma</option>
-              <option value="Simplified Arabic">Simplified Arabic</option>
-              <option value="Traditional Arabic">Traditional Arabic</option>
-              <option value="Calibri">Calibri</option>
-              <option value="Cambria">Cambria</option>
+              <option value="Noto Sans Arabic">Noto Sans Arabic (عصري)</option>
             </select>
             <p class="font-hint">💡 اختبر الخطوط المختلفة لاختيار الأنسب للطباعة</p>
         </div>

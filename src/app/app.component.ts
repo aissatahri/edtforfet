@@ -7,7 +7,8 @@ import { FooterComponent } from './footer/footer.component';
 import { PwaUpdateComponent } from './pwa-update/pwa-update.component';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { PdfFontsService } from './pdf-fonts.service';
+import { DEFAULT_PDF_FONT, PDF_FONTS, PdfFontsService } from './pdf-fonts.service';
+import { splitStudents } from './services/xml-parse.service';
 
 @Component({
   selector: 'app-root',
@@ -35,7 +36,7 @@ export class AppComponent {
   entitySearch: string = ''; // Quick search filter for the entity selector
   
   // Bump when the parser output changes, so data saved by an older version asks for a re-import
-  readonly PARSER_VERSION = '2';
+  readonly PARSER_VERSION = '3';
   staleDataWarning: boolean = false;
   private restoringFromStorage = false;
   
@@ -113,8 +114,8 @@ export class AppComponent {
       headerLine1: 'المملكة المغربية',
       headerLine2: 'وزارة التربية الوطنية والتعليم الأولي والرياضة',
       headerLine3: '',
-      headerLine4: 'جهة الشرق – مديرية وجدة – أنجاد – ثانوية عبد الرحمان حجيرة الإعدادية – وحدة',
-      pdfFont: 'Amiri', // Font for PDF: Amiri, Tahoma, Simplified Arabic, Traditional Arabic, Calibri, Cambria
+      headerLine4: '',
+      pdfFont: DEFAULT_PDF_FONT, // one of PDF_FONTS
       renames: {
         teachers: {} as any, // { oldName: newName }
         rooms: {} as any,
@@ -279,6 +280,8 @@ export class AppComponent {
             classes: loadedConfig.renames?.classes || {}
           }
         };
+        // Older versions offered fonts that were never embedded in the PDF
+        if (!PDF_FONTS[this.config.pdfFont]) this.config.pdfFont = DEFAULT_PDF_FONT;
       }
       
       if (savedData) {
@@ -358,9 +361,18 @@ export class AppComponent {
     if (!this.config || !this.config.renames) {
       return originalName;
     }
-    const renames = this.config.renames[type + 's'];
+    const renames = this.config.renames[type === 'class' ? 'classes' : `${type}s`];
     if (!renames) {
       return originalName;
+    }
+    // A shared course names several classes: rename each one.
+    // Classes are renamed by base name, so a group ("X:G1") follows its class.
+    if (type === 'class') {
+      return splitStudents(originalName).map(name => {
+        if (renames[name]) return renames[name];
+        const base = this.getBaseClassName(name);
+        return renames[base] ? name.replace(base, renames[base]) : name;
+      }).join(' + ');
     }
     return renames[originalName] || originalName;
   }
@@ -416,6 +428,15 @@ export class AppComponent {
     // Académie – Direction – Établissement sur la même ligne
     doc.setFontSize(9);
     doc.setFont(this.config.pdfFont, 'normal');
+    
+    // Free header lines from the settings, centered under the logo
+    const headerLines = [1, 2, 3, 4]
+      .map(n => (this.config[`headerLine${n}`] || '').trim())
+      .filter(Boolean);
+    for (const line of headerLines) {
+      doc.text(line, pageWidth / 2, yPosition, { align: 'center' });
+      yPosition += 5;
+    }
     
     const institutionLine: string[] = [];
     if (this.config.establishment) institutionLine.push(this.config.establishment);
@@ -473,7 +494,7 @@ export class AppComponent {
     const doc = new jsPDF('p', 'mm', 'a4'); // portrait, millimeters, A4
     
     // Load and set Arabic fonts
-    await this.pdfFontsService.loadFonts(doc);
+    await this.pdfFontsService.loadFonts(doc, this.config.pdfFont);
     doc.setFont(this.config.pdfFont);
     
     // Get subject if teacher mode
@@ -591,7 +612,7 @@ export class AppComponent {
       body: body,
       startY: startY,
       styles: { 
-        font: 'Amiri',
+        font: this.config.pdfFont,
         fontSize: 8,
         cellPadding: 1.5,
         halign: 'center',
@@ -623,7 +644,7 @@ export class AppComponent {
           fontStyle: 'bold', 
           fillColor: [255, 255, 255],
           fontSize: 11,
-          font: 'Amiri',
+          font: this.config.pdfFont,
           cellWidth: 20,
           overflow: 'visible',
           halign: 'center',
@@ -711,7 +732,7 @@ export class AppComponent {
           body: subjectsBody,
           startY: finalY + 8,
           styles: { 
-            font: 'Amiri',
+            font: this.config.pdfFont,
             fontSize: 8,
             cellPadding: 2,
             halign: 'center',
@@ -744,7 +765,7 @@ export class AppComponent {
     }
 
     const doc = new jsPDF('p', 'mm', 'a4'); // portrait
-    await this.pdfFontsService.loadFonts(doc);
+    await this.pdfFontsService.loadFonts(doc, this.config.pdfFont);
     doc.setFont(this.config.pdfFont);
     
     for (let i = 0; i < this.entityOptions.length; i++) {
@@ -874,7 +895,7 @@ export class AppComponent {
         body: body,
         startY: startY,
         styles: { 
-          font: 'Amiri',
+          font: this.config.pdfFont,
           fontSize: 8,
           cellPadding: 1.5,
           halign: 'center',
@@ -906,7 +927,7 @@ export class AppComponent {
             fontStyle: 'bold', 
             fillColor: [255, 255, 255],
             fontSize: 11,
-            font: 'Amiri',
+            font: this.config.pdfFont,
             cellWidth: 20,
             overflow: 'visible',
             halign: 'center',
@@ -993,7 +1014,7 @@ export class AppComponent {
             body: subjectsBody,
             startY: finalY + 8,
             styles: { 
-              font: 'Amiri',
+              font: this.config.pdfFont,
               fontSize: 8,
               cellPadding: 2,
               halign: 'center',
@@ -1033,7 +1054,7 @@ export class AppComponent {
     }
     
     const doc = new jsPDF('p', 'mm', 'a4'); // portrait, A4
-    await this.pdfFontsService.loadFonts(doc);
+    await this.pdfFontsService.loadFonts(doc, this.config.pdfFont);
     doc.setFont(this.config.pdfFont);
     
     const pageWidth = doc.internal.pageSize.width;
@@ -1115,7 +1136,7 @@ export class AppComponent {
       body: body,
       startY: 28,
       styles: {
-        font: 'Amiri',
+        font: this.config.pdfFont,
         fontSize: 7,
         cellPadding: 1,
         halign: 'center',
@@ -1137,7 +1158,7 @@ export class AppComponent {
           fontStyle: 'bold',
           fillColor: [255, 255, 255],
           fontSize: 11,
-          font: 'Amiri',
+          font: this.config.pdfFont,
           cellWidth: 22,
           cellPadding: 2,
           halign: 'center',
@@ -1176,7 +1197,7 @@ export class AppComponent {
     }
     
     const doc = new jsPDF('l', 'mm', 'a3'); // landscape, A3
-    await this.pdfFontsService.loadFonts(doc);
+    await this.pdfFontsService.loadFonts(doc, this.config.pdfFont);
     doc.setFont(this.config.pdfFont);
     
     const pageWidth = doc.internal.pageSize.width;
@@ -1288,7 +1309,7 @@ export class AppComponent {
       body: body,
       startY: 22,
       styles: {
-        font: 'Amiri',
+        font: this.config.pdfFont,
         fontSize: 6,
         cellPadding: 0.5,
         halign: 'center',
@@ -1409,7 +1430,7 @@ export class AppComponent {
       body: body,
       startY: 22,
       styles: {
-        font: 'Amiri',
+        font: this.config.pdfFont,
         fontSize: 6,
         cellPadding: 0.5,
         halign: 'center',
@@ -1446,11 +1467,8 @@ export class AppComponent {
     const classesSet = new Set<string>();
     for (const day of teacher.days || []) {
       for (const hour of day.hours || []) {
-        if (hour.students) {
-
+        for (let baseName of splitStudents(hour.students)) {
           // Remove group suffix (:G1, :G2, _G1, _G2, etc.) to avoid duplicates
-          let baseName = hour.students;
-          
           // Check for :G pattern (like 2APIC-5:G1)
           if (baseName.includes(':G')) {
             baseName = baseName.substring(0, baseName.lastIndexOf(':G'));
@@ -1476,12 +1494,13 @@ export class AppComponent {
       for (const day of teacher.days || []) {
         for (const hour of day.hours || []) {
           if (hour.students && hour.subject) {
-            // Check if it's an exact match or a group (className:G1, className_G1, etc.)
-            const matchesExact = hour.students === className;
-            const matchesGroup = hour.students.startsWith(className + ':') || 
-                                 hour.students.startsWith(className + '_');
+            // Exact class name or one of its groups (className:G1, className_G1, etc.)
+            const matchesClass = splitStudents(hour.students).some(name =>
+              name === className ||
+              name.startsWith(className + ':') ||
+              name.startsWith(className + '_'));
             
-            if (matchesExact || matchesGroup) {
+            if (matchesClass) {
               // Store unique subject-teacher pairs
               if (!subjectsMap.has(hour.subject)) {
                 subjectsMap.set(hour.subject, teacher.name);
@@ -2494,9 +2513,9 @@ export class AppComponent {
         const unique = new Set<string>();
         for (const item of (c.cells || [])) {
           const parts = [item.subject];
-          if (item.room && this.entityMode !== 'room') parts.push(item.room + (item.groupSuffix ? ` (${item.groupSuffix})` : ''));
-          if (item.students && (this.entityMode === 'teacher' || this.entityMode === 'room')) parts.push(item.students);
-          if (item.teacher && (this.entityMode === 'class' || this.entityMode === 'room')) parts.push(item.teacher);
+          if (item.room && this.entityMode !== 'room') parts.push(this.getDisplayName('room', item.room) + (item.groupSuffix ? ` (${item.groupSuffix})` : ''));
+          if (item.students && (this.entityMode === 'teacher' || this.entityMode === 'room')) parts.push(this.getDisplayName('class', item.students));
+          if (item.teacher && (this.entityMode === 'class' || this.entityMode === 'room')) parts.push(this.getDisplayName('teacher', item.teacher));
           unique.add(parts.filter(Boolean).join(' - '));
         }
         const content = Array.from(unique).join(' / ');
