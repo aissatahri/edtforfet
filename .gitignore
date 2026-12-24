@@ -49,3 +49,12 @@ favicon-48.png
 favicon-64.png
 generate-favicon.html
 generate-favicon.js
+
+# Personal data (students, staff): never commit
+*.xlsx
+fiche.fet
+
+# Absence server: binary, data and built front-end
+/server/pocketbase.exe
+/server/pb_data/
+/server/pb_public/
