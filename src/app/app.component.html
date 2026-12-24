@@ -35,6 +35,11 @@
       ⚠️ البيانات المحفوظة تم تحليلها بنسخة سابقة من التطبيق. المرجو إعادة استيراد الملف لعرض الجداول بشكل صحيح.
     </div>
 
+    <!-- A .fet file that was never generated has courses but no day nor hour -->
+    <div class="notice notice-warning" *ngIf="parsed && hasNoSchedule">
+      ⚠️ هذا الملف لا يحتوي على استعمال الزمن: الحصص ليس لها يوم ولا ساعة. في برنامج FET، استورد الملف الناتج بعد التوليد (ينتهي اسمه بـ <bdi>_data_and_timetable.fet</bdi>) الموجود في مجلد <bdi>fet-results</bdi>.
+    </div>
+
     <!-- Controls container - BELOW - Only show after successful import -->
     <div class="controls-container" *ngIf="parsed">
       <!-- View mode section -->
@@ -63,6 +68,10 @@
           <label title="Statistiques et analyse de l'emploi du temps">
             <input type="radio" name="viewMode" [(ngModel)]="viewMode" value="stats" />
             📊 الإحصائيات
+          </label>
+          <label title="Modifier les professeurs, les classes et les séances">
+            <input type="radio" name="viewMode" [(ngModel)]="viewMode" value="edit" />
+            ✏️ التعديلات
           </label>
         </div>
       </div>
@@ -142,6 +151,9 @@
       </div>
     </div>
   </div>
+
+  <!-- Kept alive while hidden, so that "undo" survives a look at another view -->
+  <app-editor [hidden]="viewMode !== 'edit'" *ngIf="parsed" [parsed]="parsed" (changed)="onEdited()"></app-editor>
 
   <!-- Timetable display -->
   <div id="timetable-print" class="timetable" dir="rtl">

@@ -1,0 +1,12 @@
+.editor { padding: 12px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.grow { flex: 1; }
+select, input[type="text"] { padding: 6px; max-width: 100%; }
+button { padding: 6px 12px; cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.danger { color: #b00020; }
+button.link { background: none; border: 0; padding: 0; text-decoration: underline; color: inherit; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border: 1px solid #999; padding: 4px; text-align: center; }
+.ok { color: #1b7f3b; }
+.errors { border: 1px solid #b00020; color: #b00020; padding: 8px; margin-bottom: 10px; }

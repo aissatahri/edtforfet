@@ -58,3 +58,7 @@ fiche.fet
 /server/pocketbase.exe
 /server/pb_data/
 /server/pb_public/
+
+# Timetables with teacher names
+version finale*.fet
+*_modifie.fet

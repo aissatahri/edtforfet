@@ -12,11 +12,14 @@ export function splitStudents(students: string): string[] {
 export class XmlParseService {
   constructor() {}
 
-  async parseFiles(files: File[] | FileList | any): Promise<{ activities:any[]; subgroups:any[]; teachers:any[] }> {
+  async parseFiles(files: File[] | FileList | any): Promise<{ activities:any[]; subgroups:any[]; teachers:any[]; fetSource?: string; fetName?: string }> {
     const farr: File[] = Array.from(files as any) as File[];
     const activities: any[] = [];
     const subgroups: any[] = [];
     const teachers: any[] = [];
+    // Kept to save the edits back into the same .fet file
+    let fetSource = '';
+    let fetName = '';
 
     for (const f of farr) {
       const file = f as File;
@@ -26,6 +29,8 @@ export class XmlParseService {
 
       // Handle .fet files with <fet> root
       if (root === 'fet') {
+        fetSource = text;
+        fetName = file.name;
         // Extract from Activities_List, Students_List, Teachers_List
         const activitiesListEl = doc.getElementsByTagName('Activities_List')[0];
         const fetActivities = activitiesListEl ? this.parseFetActivities(activitiesListEl) : [];
@@ -110,7 +115,7 @@ export class XmlParseService {
       }
     }
 
-    return { activities, subgroups, teachers };
+    return { activities, subgroups, teachers, fetSource, fetName };
   }
 
   private readFileAsText(f: File): Promise<string> {
@@ -330,6 +335,12 @@ export class XmlParseService {
       }
     }
     return out;
+  }
+
+  /** Recomputes the class and teacher grids after the activities of a .fet import changed */
+  rebuildTimetables(parsed: { activities: any[]; subgroups: any[]; teachers: any[] }) {
+    this.buildSubgroupTimetables(parsed.subgroups, parsed.activities);
+    this.buildTeacherTimetables(parsed.teachers, parsed.activities);
   }
 
   // Build timetables for subgroups from activities

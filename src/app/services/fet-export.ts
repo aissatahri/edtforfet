@@ -1,0 +1,153 @@
+// Writes the edits back into the imported .fet file: everything that was not edited (subjects,
+// students, rooms, constraints...) stays as it was in the original.
+
+const child = (el: Element, ...tags: string[]) =>
+  Array.from(el.children).find(c => tags.includes(c.tagName)) || null;
+const childText = (el: Element, ...tags: string[]) => child(el, ...tags)?.textContent?.trim() || '';
+
+function setChild(el: Element, tag: string, value: string | number) {
+  let target = child(el, tag);
+  if (!target) target = el.appendChild(el.ownerDocument.createElement(tag));
+  target.textContent = String(value);
+}
+
+function element(doc: Document, tag: string, fields: Record<string, string | number>): Element {
+  const el = doc.createElement(tag);
+  for (const [name, value] of Object.entries(fields)) setChild(el, name, value);
+  return el;
+}
+
+export function buildFet(parsed: any): string {
+  const doc = new DOMParser().parseFromString(parsed.fetSource, 'application/xml');
+  const list = (tag: string) => doc.getElementsByTagName(tag)[0];
+  const sessions = new Map<number, any>(
+    parsed.activities.filter((a: any) => a.id).map((a: any) => [a.id, a]));
+
+  // Teachers
+  const names = new Set<string>(parsed.teachers.map((t: any) => t.name));
+  const removedTeachers = new Set<string>();
+  const teacherList = list('Teachers_List');
+  for (const el of Array.from(teacherList.children)) {
+    const name = childText(el, 'Name');
+    if (!names.delete(name)) {
+      removedTeachers.add(name);
+      el.remove();
+    }
+  }
+  names.forEach(name => teacherList.appendChild(element(doc, 'Teacher', { Name: name, Comments: '' })));
+
+  // Activities
+  const activityList = list('Activities_List');
+  const removed = new Set<number>();
+  const touchedGroups = new Set<number>();
+  const existing = new Set<number>();
+  for (const el of Array.from(activityList.children)) {
+    const id = Number(childText(el, 'Id'));
+    const group = Number(childText(el, 'Activity_Group_Id'));
+    const session = sessions.get(id);
+    if (!session) {
+      removed.add(id);
+      touchedGroups.add(group);
+      el.remove();
+      continue;
+    }
+    existing.add(id);
+    if (childText(el, 'Teacher') !== session.teacher) {
+      setChild(el, 'Teacher', session.teacher);
+      touchedGroups.add(group);
+    }
+  }
+  for (const session of sessions.values()) {
+    if (existing.has(session.id)) continue;
+    activityList.appendChild(element(doc, 'Activity', {
+      Teacher: session.teacher, Subject: session.subject, Students: session.students,
+      Duration: session.duration, Total_Duration: session.duration, Id: session.id,
+      Activity_Group_Id: 0, Active: 'true', Comments: ''
+    }));
+  }
+
+  // The parts of a split activity share their teacher and total: split the group again if needed
+  touchedGroups.delete(0);
+  for (const group of touchedGroups) {
+    const parts = Array.from(activityList.children).filter(el => Number(childText(el, 'Activity_Group_Id')) === group);
+    const byTeacher = new Map<string, Element[]>();
+    for (const el of parts) {
+      const teacher = childText(el, 'Teacher');
+      byTeacher.set(teacher, [...(byTeacher.get(teacher) || []), el]);
+    }
+    for (const own of byTeacher.values()) {
+      const total = own.reduce((sum, el) => sum + Number(childText(el, 'Duration')), 0);
+      const id = own.length > 1 ? Math.min(...own.map(el => Number(childText(el, 'Id')))) : 0;
+      own.forEach(el => {
+        setChild(el, 'Total_Duration', total);
+        setChild(el, 'Activity_Group_Id', id);
+      });
+    }
+  }
+
+  // Constraints about deleted teachers or activities would stop FET from opening the file
+  for (const listTag of ['Time_Constraints_List', 'Space_Constraints_List']) {
+    for (const constraint of Array.from(list(listTag).children)) {
+      if (removedTeachers.has(childText(constraint, 'Teacher', 'Teacher_Name'))) {
+        constraint.remove();
+        continue;
+      }
+      const refs = Array.from(constraint.getElementsByTagName('*')).filter(e => /Activity_Id$/.test(e.tagName));
+      const gone = refs.filter(e => removed.has(Number(e.textContent)));
+      if (!gone.length) continue;
+      const several = refs.every(e => e.tagName === 'Activity_Id') && refs.length - gone.length >= 2;
+      if (several) {
+        gone.forEach(e => e.remove());
+        setChild(constraint, 'Number_of_Activities', refs.length - gone.length);
+      } else {
+        constraint.remove();
+      }
+    }
+  }
+
+  // Day and hour of each session
+  const timeList = list('Time_Constraints_List');
+  const timed = new Set<number>();
+  for (const el of Array.from(timeList.getElementsByTagName('ConstraintActivityPreferredStartingTime'))) {
+    const session = sessions.get(Number(childText(el, 'Activity_Id')));
+    if (!session?.day || childText(el, 'Active') !== 'true') continue;
+    timed.add(session.id);
+    setChild(el, child(el, 'Preferred_Day') ? 'Preferred_Day' : 'Day', session.day);
+    setChild(el, child(el, 'Preferred_Hour') ? 'Preferred_Hour' : 'Hour', session.hour);
+  }
+  for (const session of sessions.values()) {
+    if (!session.day || timed.has(session.id)) continue;
+    timeList.appendChild(element(doc, 'ConstraintActivityPreferredStartingTime', {
+      Weight_Percentage: 100, Activity_Id: session.id, Day: session.day, Hour: session.hour,
+      Permanently_Locked: 'true', Active: 'true', Comments: ''
+    }));
+  }
+
+  // Room of each session
+  const spaceList = list('Space_Constraints_List');
+  const roomed = new Set<number>();
+  for (const el of Array.from(spaceList.getElementsByTagName('ConstraintActivityPreferredRoom'))) {
+    const session = sessions.get(Number(childText(el, 'Activity_Id')));
+    if (!session || childText(el, 'Active') !== 'true') continue;
+    if (!session.room) {
+      el.remove();
+      continue;
+    }
+    roomed.add(session.id);
+    if (childText(el, 'Room') === session.room) continue;
+    setChild(el, 'Room', session.room);
+    Array.from(el.children)
+      .filter(c => ['Number_of_Real_Rooms', 'Real_Room'].includes(c.tagName))
+      .forEach(c => c.remove());
+  }
+  for (const session of sessions.values()) {
+    if (!session.room || roomed.has(session.id)) continue;
+    spaceList.appendChild(element(doc, 'ConstraintActivityPreferredRoom', {
+      Weight_Percentage: 100, Activity_Id: session.id, Room: session.room,
+      Permanently_Locked: 'true', Active: 'true', Comments: ''
+    }));
+  }
+
+  const xml = new XMLSerializer().serializeToString(doc);
+  return xml.startsWith('<?xml') ? xml : `<?xml version="1.0" encoding="UTF-8"?>\n\n${xml}`;
+}

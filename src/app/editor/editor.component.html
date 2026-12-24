@@ -1,0 +1,107 @@
+<div class="editor" dir="rtl">
+  <p *ngIf="!editable" class="notice notice-warning">
+    للتعديل، استورد ملف <bdi>.fet</bdi> يحتوي على استعمال الزمن (مثل <bdi>fiche.fet</bdi>).
+  </p>
+
+  <ng-container *ngIf="editable">
+    <div class="bar">
+      <label>الأستاذ(ة)
+        <select [(ngModel)]="teacher" (change)="reset()">
+          <option value="">-- اختر --</option>
+          <option *ngFor="let t of teachers" [value]="t">{{ t }}</option>
+        </select>
+      </label>
+      <button type="button" class="danger" *ngIf="teacher" (click)="removeTeacher()">حذف هذا الأستاذ</button>
+      <span class="grow"></span>
+      <input type="text" [(ngModel)]="newTeacher" placeholder="اسم أستاذ جديد" (keydown.enter)="addTeacher()">
+      <button type="button" (click)="addTeacher()">➕ إضافة أستاذ</button>
+      <button type="button" (click)="undo()" [disabled]="!history.length">↩️ تراجع</button>
+      <button type="button" (click)="saveFet()">💾 حفظ ملف <bdi>.fet</bdi></button>
+    </div>
+
+    <p class="ok" *ngIf="message">✓ {{ message }}</p>
+    <div class="errors" *ngIf="errors.length">
+      <strong>لم يتم التعديل:</strong>
+      <div *ngFor="let e of errors">{{ e }}</div>
+    </div>
+
+    <ng-container *ngIf="teacher">
+      <div class="bar">
+        <span>الحصص المحددة: {{ selected.size }}</span>
+        <label>تحويلها إلى
+          <select [(ngModel)]="target">
+            <option value="">-- اختر --</option>
+            <ng-container *ngFor="let t of teachers">
+              <option *ngIf="t !== teacher" [value]="t">{{ t }}</option>
+            </ng-container>
+          </select>
+        </label>
+        <button type="button" (click)="transfer()" [disabled]="!selected.size || !target">🔁 تحويل</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th></th><th>القسم</th><th>المادة</th><th>المدة</th><th>اليوم</th><th>الساعة</th><th>القاعة</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let s of rows">
+            <td><input type="checkbox" [checked]="selected.has(s.id)" (change)="toggle(s.id)"></td>
+            <td><button type="button" class="link" title="تحديد كل حصص هذا القسم" (click)="selectClass(s.students)">{{ s.students }}</button></td>
+            <td>{{ s.subject }}</td>
+            <td>{{ s.duration }} س</td>
+            <td>
+              <select [(ngModel)]="draft(s).day">
+                <option *ngFor="let d of days" [value]="d">{{ dayLabel(d) }}</option>
+              </select>
+            </td>
+            <td>
+              <select [(ngModel)]="draft(s).hour">
+                <option *ngFor="let h of hours" [value]="h">{{ hourLabel(draft(s).day, h) }}</option>
+              </select>
+            </td>
+            <td>
+              <select [(ngModel)]="draft(s).room">
+                <option value="">—</option>
+                <option *ngFor="let r of rooms" [value]="r">{{ r }}</option>
+              </select>
+            </td>
+            <td>
+              <button type="button" *ngIf="isModified(s)" (click)="save(s)">💾 حفظ</button>
+              <button type="button" class="danger" (click)="remove(s)">حذف</button>
+            </td>
+          </tr>
+          <tr *ngIf="!rows.length"><td colspan="8">لا توجد حصص لهذا الأستاذ</td></tr>
+        </tbody>
+      </table>
+
+      <h3>إضافة حصة</h3>
+      <div class="bar">
+        <select [(ngModel)]="added.students">
+          <option value="">-- القسم --</option>
+          <option *ngFor="let c of studentSets" [value]="c">{{ c }}</option>
+        </select>
+        <select [(ngModel)]="added.subject">
+          <option value="">-- المادة --</option>
+          <option *ngFor="let m of subjects" [value]="m">{{ m }}</option>
+        </select>
+        <select [(ngModel)]="added.duration">
+          <option [ngValue]="1">ساعة</option>
+          <option [ngValue]="2">ساعتان</option>
+        </select>
+        <select [(ngModel)]="added.day">
+          <option value="">-- اليوم --</option>
+          <option *ngFor="let d of days" [value]="d">{{ dayLabel(d) }}</option>
+        </select>
+        <select [(ngModel)]="added.hour">
+          <option value="">-- الساعة --</option>
+          <option *ngFor="let h of hours" [value]="h">{{ hourLabel(added.day || 'x_m', h) }}</option>
+        </select>
+        <select [(ngModel)]="added.room">
+          <option value="">-- القاعة --</option>
+          <option *ngFor="let r of rooms" [value]="r">{{ r }}</option>
+        </select>
+        <button type="button" (click)="add()">➕ إضافة</button>
+      </div>
+    </ng-container>
+  </ng-container>
+</div>

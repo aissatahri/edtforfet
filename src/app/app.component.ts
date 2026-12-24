@@ -8,12 +8,13 @@ import { PwaUpdateComponent } from './pwa-update/pwa-update.component';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { DEFAULT_PDF_FONT, PDF_FONTS, PdfFontsService } from './pdf-fonts.service';
-import { splitStudents } from './services/xml-parse.service';
+import { splitStudents, XmlParseService } from './services/xml-parse.service';
+import { EditorComponent } from './editor/editor.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [ImportComponent, CommonModule, FormsModule, DonationComponent, FooterComponent, PwaUpdateComponent],
+  imports: [EditorComponent, ImportComponent, CommonModule, FormsModule, DonationComponent, FooterComponent, PwaUpdateComponent],
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.css']
 })
@@ -94,7 +95,7 @@ export class AppComponent {
     }
   }
   
-  constructor(private pdfFontsService: PdfFontsService) {
+  constructor(private pdfFontsService: PdfFontsService, private xmlParse: XmlParseService) {
     // Load configuration and data from localStorage on init
     this.loadFromLocalStorage();
     // Load dark mode preference
@@ -247,6 +248,20 @@ export class AppComponent {
     this.saveToLocalStorage();
   }
   
+  /** True when the file lists classes or teachers but none of their courses is placed */
+  get hasNoSchedule(): boolean {
+    const entities = [...(this.parsed?.subgroups || []), ...(this.parsed?.teachers || [])];
+    return entities.length > 0 && !entities.some((entity: any) =>
+      (entity.days || []).some((day: any) =>
+        (day.hours || []).some((h: any) => h.subject || h.teacher || h.students)));
+  }
+
+  // A change made in the editor: redraw the grids and lists, then save
+  onEdited() {
+    this.xmlParse.rebuildTimetables(this.parsed);
+    this.onParsed(this.parsed);
+  }
+
   // LocalStorage methods
   saveToLocalStorage() {
     try {

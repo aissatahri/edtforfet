@@ -1,0 +1,91 @@
+import { TestBed } from '@angular/core/testing';
+import { XmlParseService } from '../services/xml-parse.service';
+import { buildFet } from '../services/fet-export';
+import * as edit from '../services/timetable-edit';
+import { EditorComponent } from './editor.component';
+
+const slot = (id: number, hour: string) =>
+  `<ConstraintActivityPreferredStartingTime><Activity_Id>${id}</Activity_Id><Day>lundi_m</Day><Hour>${hour}</Hour><Active>true</Active></ConstraintActivityPreferredStartingTime>`;
+const activity = (id: number, teacher: string, students: string) =>
+  `<Activity><Teacher>${teacher}</Teacher><Subject>Math</Subject><Students>${students}</Students><Duration>1</Duration><Id>${id}</Id></Activity>`;
+const group = (name: string) =>
+  `<Group><Name>${name}</Name><Subgroup><Name>${name}:G1</Name></Subgroup><Subgroup><Name>${name}:G2</Name></Subgroup></Group>`;
+
+const FET = `<fet>
+  <Teachers_List><Teacher><Name>A</Name></Teacher><Teacher><Name>B</Name></Teacher></Teachers_List>
+  <Students_List><Year><Name>Y</Name>${group('C1')}${group('C2')}</Year></Students_List>
+  <Activities_List>${activity(1, 'A', 'C1')}${activity(2, 'A', 'C1')}${activity(3, 'B', 'C2')}</Activities_List>
+  <Time_Constraints_List>${slot(1, 'H1')}${slot(2, 'H2')}${slot(3, 'H1')}</Time_Constraints_List>
+  <Space_Constraints_List></Space_Constraints_List>
+</fet>`;
+
+describe('Timetable editing', () => {
+  const service = new XmlParseService();
+  let parsed: any;
+  const teacherOf = (id: number) => edit.sessions(parsed).find(s => s.id === id)!.teacher;
+
+  beforeEach(async () => {
+    parsed = await service.parseFiles([new File([FET], 'test.fet')]);
+  });
+
+  it('refuses a transfer to a busy teacher, and accepts it for free hours', () => {
+    expect(edit.transfer(parsed, [1, 2], 'B').length).toBe(1);
+    expect([teacherOf(1), teacherOf(2)]).toEqual(['A', 'A']);
+    expect(edit.transfer(parsed, [2], 'B')).toEqual([]);
+    service.rebuildTimetables(parsed);
+    expect(parsed.teachers.find((t: any) => t.name === 'B').days[0].hours.length).toBe(2);
+  });
+
+  it('refuses a session where the class or one of its groups is already busy', () => {
+    const data = { teacher: 'B', subject: 'Math', students: 'C1:G2', duration: 1, day: 'lundi_m', hour: 'H2', room: '' };
+    expect(edit.addSession(parsed, data).length).toBe(1);
+    expect(edit.addSession(parsed, { ...data, hour: 'H4', duration: 2 }).length).toBe(1);
+    expect(edit.addSession(parsed, { ...data, hour: 'H3' })).toEqual([]);
+    expect(edit.moveSession(parsed, 3, 'lundi_m', 'H3', '').length).toBe(1);
+  });
+
+  it('adds and removes a teacher', () => {
+    expect(edit.addTeacher(parsed, ' C ')).toEqual([]);
+    expect(edit.addTeacher(parsed, 'C').length).toBe(1);
+    edit.removeTeacher(parsed, 'A');
+    expect(edit.teacherNames(parsed)).toEqual(['B', 'C']);
+    expect(edit.sessions(parsed).map(s => s.id)).toEqual([3]);
+  });
+
+  it('saves the changes in a .fet file that reads back the same', async () => {
+    edit.addTeacher(parsed, 'C');
+    edit.transfer(parsed, [2], 'C');
+    edit.removeSession(parsed, 1);
+    edit.moveSession(parsed, 3, 'lundi_m', 'H3', 'S1');
+    edit.addSession(parsed, { teacher: 'B', subject: 'Math', students: 'C1', duration: 2, day: 'Mardi_s', hour: 'H1', room: '' });
+    edit.removeTeacher(parsed, 'A');
+
+    const saved = await service.parseFiles([new File([buildFet(parsed)], 'saved.fet')]);
+
+    const view = (data: any) => edit.sessions(data).map(s =>
+      [s.id, s.teacher, s.students, s.duration, s.day, s.hour, s.room].join('|')).sort();
+    expect(view(saved)).toEqual(view(parsed));
+    expect(edit.teacherNames(saved)).toEqual(['B', 'C']);
+  });
+
+  it('transfers from the screen, then undoes it', () => {
+    const fixture = TestBed.createComponent(EditorComponent);
+    const component = fixture.componentInstance;
+    fixture.componentRef.setInput('parsed', parsed);
+    let saved = 0;
+    component.changed.subscribe(() => saved++);
+    fixture.detectChanges();
+
+    component.teacher = 'A';
+    component.toggle(2);
+    component.target = 'B';
+    component.transfer();
+    fixture.detectChanges();
+    expect(teacherOf(2)).toBe('B');
+    expect(fixture.nativeElement.querySelectorAll('tbody tr').length).toBe(1);
+
+    component.undo();
+    expect(teacherOf(2)).toBe('A');
+    expect(saved).toBe(2);
+  });
+});
