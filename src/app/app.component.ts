@@ -36,7 +36,7 @@ export class AppComponent {
   entitySearch: string = ''; // Quick search filter for the entity selector
   
   // Bump when the parser output changes, so data saved by an older version asks for a re-import
-  readonly PARSER_VERSION = '3';
+  readonly PARSER_VERSION = '4';
   staleDataWarning: boolean = false;
   private restoringFromStorage = false;
   
@@ -349,11 +349,11 @@ export class AppComponent {
   }
   
   /**
-   * Base class name of a subgroup: removes the group part ("3APIC-3:G1" -> "3APIC-3")
+   * Base class name of a subgroup: removes the group part ("3APIC-3:G1", "TCSF1-G1" -> class)
    * and the suffix FET adds to automatic subgroups ("1APIC-1 مجموعات فرعية تلقائية" -> "1APIC-1")
    */
   getBaseClassName(fullName: string): string {
-    const baseName = fullName.includes(':') ? fullName.split(':')[0] : fullName;
+    const baseName = fullName.split(':')[0].replace(/[-_]G\d+$/i, '');
     return baseName.replace(/\s+(مجموعات فرعية تلقائية|automatic subgroups?)$/i, '').trim();
   }
   
@@ -543,14 +543,14 @@ export class AppComponent {
           // Deduplicate cells with same content (for classes with multiple groups)
           const uniqueCells = new Map<string, any>();
           for (const c of cellData.cells) {
-            const key = `${c.subject}|${c.room || ''}|${c.teacher || ''}`;
+            const key = `${c.subject}|${c.room || ''}|${c.teacher || ''}|${c.groupSuffix || ''}`;
             if (!uniqueCells.has(key)) {
               uniqueCells.set(key, c);
             }
           }
           
           cellContent = Array.from(uniqueCells.values()).map((c: any) => {
-            let txt = c.subject || '';
+            let txt = (c.subject || '') + (c.groupSuffix ? ` (${c.groupSuffix})` : '');
             if (c.room && this.entityMode !== 'room') txt += '\n' + this.getDisplayName('room', c.room);
             if (c.students && (this.entityMode === 'teacher' || this.entityMode === 'room')) txt += '\n' + this.getDisplayName('class', c.students);
             if (c.teacher && (this.entityMode === 'class' || this.entityMode === 'room')) txt += '\n' + this.getDisplayName('teacher', c.teacher);
@@ -826,14 +826,14 @@ export class AppComponent {
             // Deduplicate cells with same content (for classes with multiple groups)
             const uniqueCells = new Map<string, any>();
             for (const c of cellData.cells) {
-              const key = `${c.subject}|${c.room || ''}|${c.teacher || ''}`;
+              const key = `${c.subject}|${c.room || ''}|${c.teacher || ''}|${c.groupSuffix || ''}`;
               if (!uniqueCells.has(key)) {
                 uniqueCells.set(key, c);
               }
             }
             
             cellContent = Array.from(uniqueCells.values()).map((c: any) => {
-              let txt = c.subject || '';
+              let txt = (c.subject || '') + (c.groupSuffix ? ` (${c.groupSuffix})` : '');
               if (c.room && this.entityMode !== 'room') txt += '\n' + this.getDisplayName('room', c.room);
               if (c.students && (this.entityMode === 'teacher' || this.entityMode === 'room')) txt += '\n' + this.getDisplayName('class', c.students);
               if (c.teacher && (this.entityMode === 'class' || this.entityMode === 'room')) txt += '\n' + this.getDisplayName('teacher', c.teacher);
@@ -1467,18 +1467,9 @@ export class AppComponent {
     const classesSet = new Set<string>();
     for (const day of teacher.days || []) {
       for (const hour of day.hours || []) {
-        for (let baseName of splitStudents(hour.students)) {
-          // Remove group suffix (:G1, :G2, _G1, _G2, etc.) to avoid duplicates
-          // Check for :G pattern (like 2APIC-5:G1)
-          if (baseName.includes(':G')) {
-            baseName = baseName.substring(0, baseName.lastIndexOf(':G'));
-          }
-          // Check for _G pattern (like 2APIC-5_G1)
-          else if (baseName.includes('_G')) {
-            baseName = baseName.substring(0, baseName.lastIndexOf('_G'));
-          }
-          
-          classesSet.add(baseName);
+        for (const baseName of splitStudents(hour.students)) {
+          // Remove the group part to avoid duplicates
+          classesSet.add(this.getBaseClassName(baseName));
         }
       }
     }
@@ -1495,10 +1486,8 @@ export class AppComponent {
         for (const hour of day.hours || []) {
           if (hour.students && hour.subject) {
             // Exact class name or one of its groups (className:G1, className_G1, etc.)
-            const matchesClass = splitStudents(hour.students).some(name =>
-              name === className ||
-              name.startsWith(className + ':') ||
-              name.startsWith(className + '_'));
+            const matchesClass = splitStudents(hour.students)
+              .some(name => this.getBaseClassName(name) === className);
             
             if (matchesClass) {
               // Store unique subject-teacher pairs
@@ -1660,7 +1649,7 @@ export class AppComponent {
       if (!sourceData.days || !sourceData.days.length) continue;
       
       const sourceName = sourceData.name || sourceData['@name'] || '';
-      const groupSuffix = sourceName.includes(':') ? sourceName.split(':')[1] : '';
+      const groupSuffix = sourceName.match(/(?::|[-_](?=G\d+$))(.+)$/i)?.[1] || '';
       
       for (const d of sourceData.days) {
         const dayName = d.day || '';
@@ -1702,6 +1691,23 @@ export class AppComponent {
         }
       }
     }
+
+    const groupCount = sourcesData.length;
+    const mergeGroups = (entries: any[]): any[] => {
+      if (this.entityMode !== 'class') return entries;
+      const merged = new Map<string, { entry: any, groups: Set<string> }>();
+      for (const entry of entries) {
+        const key = keyOf(entry);
+        if (!merged.has(key)) merged.set(key, { entry, groups: new Set() });
+        merged.get(key)!.groups.add(entry.groupSuffix);
+      }
+      return Array.from(merged.values()).map(({ entry, groups }) => ({
+        ...entry,
+        groupSuffix: groups.size < groupCount ? Array.from(groups).sort().join(', ') : ''
+      }));
+    };
+    // Adjacent hours are merged only when the same groups do the same thing
+    const slotKey = (entries: any[]) => entries.map(e => `${keyOf(e)}::${e.groupSuffix || ''}`).sort().join('|');
 
     // Build grid for each day (all 6 days, even if empty)
     for (const baseDayName of dayOrder) {
@@ -1749,7 +1755,7 @@ export class AppComponent {
       let i = 0;
       while (i < morningHours.length) {
         const hourCode = morningHours[i].code;
-        let cellsAtHour = morningMap.get(hourCode) || [];
+        const cellsAtHour = mergeGroups(morningMap.get(hourCode) || []);
         
         if (cellsAtHour.length === 0) {
           cells.push({ cell: null, cells: [], colspan: 1 });
@@ -1760,13 +1766,13 @@ export class AppComponent {
         // For now, use the first cell for colspan calculation
         // In the template, we'll display all cells
         let colspan = 1;
-        const baseKey = keyOf(cellsAtHour[0]);
+        const baseKey = slotKey(cellsAtHour);
         let j = i + 1;
         while (j < morningHours.length) {
           const nextCode = morningHours[j].code;
-          const nextCells = morningMap.get(nextCode) || [];
+          const nextCells = mergeGroups(morningMap.get(nextCode) || []);
           if (nextCells.length === 0) break;
-          if (keyOf(nextCells[0]) !== baseKey) break;
+          if (slotKey(nextCells) !== baseKey) break;
           colspan++;
           j++;
         }
@@ -1779,7 +1785,7 @@ export class AppComponent {
       i = 0;
       while (i < afternoonHours.length) {
         const hourCode = afternoonHours[i].code;
-        let cellsAtHour = afternoonMap.get(hourCode) || [];
+        const cellsAtHour = mergeGroups(afternoonMap.get(hourCode) || []);
         
         if (cellsAtHour.length === 0) {
           cells.push({ cell: null, cells: [], colspan: 1 });
@@ -1788,13 +1794,13 @@ export class AppComponent {
         }
 
         let colspan = 1;
-        const baseKey = keyOf(cellsAtHour[0]);
+        const baseKey = slotKey(cellsAtHour);
         let j = i + 1;
         while (j < afternoonHours.length) {
           const nextCode = afternoonHours[j].code;
-          const nextCells = afternoonMap.get(nextCode) || [];
+          const nextCells = mergeGroups(afternoonMap.get(nextCode) || []);
           if (nextCells.length === 0) break;
-          if (keyOf(nextCells[0]) !== baseKey) break;
+          if (slotKey(nextCells) !== baseKey) break;
           colspan++;
           j++;
         }
@@ -1852,8 +1858,9 @@ export class AppComponent {
       }
     }
     
-    // Collect all activities from subgroups
-    for (const subgroup of (this.parsed?.subgroups || [])) {
+    // Without teacher timetables, collect from subgroups (they repeat the same courses)
+    const hasTeacherData = (this.parsed?.teachers || []).some((t: any) => t.days?.length);
+    for (const subgroup of (hasTeacherData ? [] : this.parsed?.subgroups || [])) {
       for (const day of (subgroup.days || [])) {
         for (const hour of (day.hours || [])) {
           if (hour.room === roomName) {
@@ -2512,8 +2519,8 @@ export class AppComponent {
       for (const c of pd.cells) {
         const unique = new Set<string>();
         for (const item of (c.cells || [])) {
-          const parts = [item.subject];
-          if (item.room && this.entityMode !== 'room') parts.push(this.getDisplayName('room', item.room) + (item.groupSuffix ? ` (${item.groupSuffix})` : ''));
+          const parts = [item.subject + (item.groupSuffix ? ` (${item.groupSuffix})` : '')];
+          if (item.room && this.entityMode !== 'room') parts.push(this.getDisplayName('room', item.room));
           if (item.students && (this.entityMode === 'teacher' || this.entityMode === 'room')) parts.push(this.getDisplayName('class', item.students));
           if (item.teacher && (this.entityMode === 'class' || this.entityMode === 'room')) parts.push(this.getDisplayName('teacher', item.teacher));
           unique.add(parts.filter(Boolean).join(' - '));

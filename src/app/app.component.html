@@ -383,7 +383,7 @@
                 <!-- Check if all cells are identical (common course for all groups) -->
                 <ng-container *ngIf="areAllCellsIdentical(c.cells); else showAllCells">
                   <div class="cell-content">
-                    <div class="subject">{{ c.cells[0].subject || '-' }}</div>
+                    <div class="subject">{{ c.cells[0].subject || '-' }}<strong *ngIf="c.cells[0].groupSuffix && entityMode === 'class'" class="group-suffix"> ({{ c.cells[0].groupSuffix }})</strong></div>
                     <div class="room" *ngIf="c.cells[0].room && entityMode !== 'room'">{{ getDisplayName('room', c.cells[0].room) }}</div>
                     <div class="students" *ngIf="c.cells[0].students && (entityMode === 'teacher' || entityMode === 'room')">{{ getDisplayName('class', c.cells[0].students) }}</div>
                     <div class="teacher" *ngIf="c.cells[0].teacher && (entityMode === 'class' || entityMode === 'room')">{{ getDisplayName('teacher', c.cells[0].teacher) }}</div>

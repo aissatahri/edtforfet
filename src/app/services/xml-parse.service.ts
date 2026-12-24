@@ -255,11 +255,11 @@ export class XmlParseService {
           for (let s = 0; s < subgroupNodes.length; s++) {
             const subgroup = subgroupNodes[s];
             const subgroupName = this.textOf(subgroup, 'Name') || '';
-            out.push({ name: subgroupName, days: [] });
+            out.push({ name: subgroupName, sets: [subgroupName, groupName, yearName], days: [] });
           }
         } else {
           // No subgroups, use group name
-          out.push({ name: groupName, days: [] });
+          out.push({ name: groupName, sets: [groupName, yearName], days: [] });
         }
       }
     }
@@ -337,19 +337,16 @@ export class XmlParseService {
     for (const subgroup of subgroups) {
       const dayMap = new Map<string, any[]>();
       
-      // Extract parent class name (e.g., "3APIC-3:G1" -> "3APIC-3")
-      const parentClass = subgroup.name.includes(':') 
-        ? subgroup.name.split(':')[0] 
-        : subgroup.name;
-      
+      // Courses can target the subgroup itself, its group (the class) or its year.
+      // Some files only express the class in the name ("3APIC-3:G1" -> "3APIC-3")
+      const sets: string[] = [...subgroup.sets];
+      if (subgroup.name.includes(':')) sets.push(subgroup.name.split(':')[0]);
+
       // Find all activities for this subgroup
       for (const activity of activities) {
-        // Match activities for this specific subgroup OR for the parent class (common courses)
-        const studentSets = splitStudents(activity.students);
-        const matchesSubgroup = studentSets.includes(subgroup.name);
-        const matchesParentClass = studentSets.includes(parentClass) && subgroup.name.includes(':');
-        
-        if ((matchesSubgroup || matchesParentClass) && activity.day && activity.hour) {
+        const attends = splitStudents(activity.students).some(set => sets.includes(set));
+
+        if (attends && activity.day && activity.hour) {
           if (!dayMap.has(activity.day)) {
             dayMap.set(activity.day, []);
           }

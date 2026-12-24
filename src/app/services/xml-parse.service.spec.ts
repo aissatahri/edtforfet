@@ -34,6 +34,27 @@ describe('XmlParseService: courses shared between classes', () => {
     expect(splitStudents(teachers[0].days[0].hours[0].students)).toEqual(['A:G2', 'B:G2']);
   });
 
+  it('gives whole-class and year courses to groups named without ":"', async () => {
+    const file = `<fet>
+      <Students_List><Year><Name>TC</Name>
+        <Group><Name>TC1</Name><Subgroup><Name>TC1-G1</Name></Subgroup><Subgroup><Name>TC1-G2</Name></Subgroup></Group>
+      </Year></Students_List>
+      <Activities_List>
+        <Activity><Subject>class</Subject><Students>TC1</Students><Id>1</Id></Activity>
+        <Activity><Subject>group</Subject><Students>TC1-G1</Students><Id>2</Id></Activity>
+        <Activity><Subject>year</Subject><Students>TC</Students><Id>3</Id></Activity>
+      </Activities_List>
+      <Time_Constraints_List>${[1, 2, 3].map(id => `<ConstraintActivityPreferredStartingTime>
+        <Activity_Id>${id}</Activity_Id><Day>Jeudi_s</Day><Hour>H${id}</Hour><Active>true</Active>
+      </ConstraintActivityPreferredStartingTime>`).join('')}</Time_Constraints_List>
+    </fet>`;
+
+    const { subgroups } = await service.parseFiles([xmlFile(file, 'a.fet')]);
+
+    const subjects = subgroups.map(s => s.days[0].hours.map((h: any) => h.subject));
+    expect(subjects).toEqual([['class', 'group', 'year'], ['class', 'year']]);
+  });
+
   it('keeps every student set of a teachers XML file', async () => {
     const xml = `<Teachers_Timetable><Teacher name="T1"><Day name="Jeudi_s"><Hour name="H1">
       <Subject name="S"></Subject><Students name="A:G2"></Students><Students name="B:G2"></Students>
