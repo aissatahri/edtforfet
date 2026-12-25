@@ -17,6 +17,24 @@ function element(doc: Document, tag: string, fields: Record<string, string | num
   return el;
 }
 
+/** Breaks and teacher unavailabilities of the imported file, as "teacher|day|hour" ("*" for breaks) */
+export function closedTimes(fetSource: string | undefined): Set<string> {
+  const closed = new Set<string>();
+  if (!fetSource) return closed;
+  const doc = new DOMParser().parseFromString(fetSource, 'application/xml');
+  const read = (constraintTag: string, timeTag: string) => {
+    for (const constraint of Array.from(doc.getElementsByTagName(constraintTag))) {
+      const teacher = childText(constraint, 'Teacher') || '*';
+      for (const time of Array.from(constraint.getElementsByTagName(timeTag))) {
+        closed.add(`${teacher}|${childText(time, 'Day')}|${childText(time, 'Hour')}`);
+      }
+    }
+  };
+  read('ConstraintTeacherNotAvailableTimes', 'Not_Available_Time');
+  read('ConstraintBreakTimes', 'Break_Time');
+  return closed;
+}
+
 export function buildFet(parsed: any): string {
   const doc = new DOMParser().parseFromString(parsed.fetSource, 'application/xml');
   const list = (tag: string) => doc.getElementsByTagName(tag)[0];
@@ -35,6 +53,20 @@ export function buildFet(parsed: any): string {
     }
   }
   names.forEach(name => teacherList.appendChild(element(doc, 'Teacher', { Name: name, Comments: '' })));
+
+  for (const el of Array.from(teacherList.children)) {
+    const target = parsed.teachers.find((t: any) => t.name === childText(el, 'Name'))?.target;
+    if (target) setChild(el, 'Target_Number_of_Hours', target);
+  }
+
+  // FET refuses a file whose activities use a subject that is not listed
+  const subjectList = list('Subjects_List');
+  const subjects = new Set(Array.from(subjectList.children).map(el => childText(el, 'Name')));
+  for (const session of sessions.values()) {
+    if (!session.subject || subjects.has(session.subject)) continue;
+    subjects.add(session.subject);
+    subjectList.appendChild(element(doc, 'Subject', { Name: session.subject, Comments: '' }));
+  }
 
   // Activities
   const activityList = list('Activities_List');

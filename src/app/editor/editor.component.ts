@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { buildFet } from '../services/fet-export';
+import { buildFet, closedTimes } from '../services/fet-export';
 import * as edit from '../services/timetable-edit';
 
 @Component({
@@ -32,7 +32,10 @@ export class EditorComponent implements OnChanges {
   drafts: Record<number, { day: string; hour: string; room: string }> = {};
   added = { subject: '', students: '', duration: 1, day: '', hour: '', room: '' };
 
+  private closed = new Set<string>();
+
   ngOnChanges() {
+    this.closed = closedTimes(this.parsed?.fetSource);
     // A new import: nothing from the previous file applies
     this.history = [];
     this.teacher = '';
@@ -55,7 +58,46 @@ export class EditorComponent implements OnChanges {
   }
 
   get subjects(): string[] {
-    return this.unique(edit.sessions(this.parsed).map(s => s.subject));
+    const extra = [edit.SUPPORT, edit.ACTIVITY];
+    return [...extra, ...this.unique(edit.sessions(this.parsed).map(s => s.subject)).filter(s => !extra.includes(s))];
+  }
+
+  hoursOf(teacher: string): number {
+    return edit.weeklyHours(this.parsed, teacher);
+  }
+
+  ceilingOf(teacher: string): number {
+    return edit.ceiling(this.parsed, teacher);
+  }
+
+  /** Teachers who still have hours to fill, the most first */
+  get underCeiling() {
+    return this.teachers
+      .map(name => ({ name, hours: this.hoursOf(name), ceiling: this.ceilingOf(name) }))
+      .filter(t => t.hours < t.ceiling)
+      .sort((a, b) => (b.ceiling - b.hours) - (a.ceiling - a.hours));
+  }
+
+  changeCeiling(value: string) {
+    this.apply(() => edit.setCeiling(this.parsed, this.teacher, Number(value)), 'تم تعديل الحصة الأسبوعية القانونية');
+  }
+
+  select(name: string) {
+    this.teacher = name;
+    this.reset();
+  }
+
+  /** Free times for the session being added; null until its subject (and class) are chosen */
+  get suggestions(): { day: string; hour: string }[] | null {
+    const { subject, students, room } = this.added;
+    if (!this.teacher || !subject || (!students && subject !== edit.ACTIVITY)) return null;
+    const data = { teacher: this.teacher, subject, students, room, duration: Number(this.added.duration) };
+    return edit.freeSlots(this.parsed, data, this.closed);
+  }
+
+  pick(slot: { day: string; hour: string }) {
+    this.added.day = slot.day;
+    this.added.hour = slot.hour;
   }
 
   get studentSets(): string[] {

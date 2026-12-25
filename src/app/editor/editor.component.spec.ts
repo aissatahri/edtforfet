@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { XmlParseService } from '../services/xml-parse.service';
-import { buildFet } from '../services/fet-export';
+import { buildFet, closedTimes } from '../services/fet-export';
 import * as edit from '../services/timetable-edit';
 import { EditorComponent } from './editor.component';
 
@@ -12,6 +12,7 @@ const group = (name: string) =>
   `<Group><Name>${name}</Name><Subgroup><Name>${name}:G1</Name></Subgroup><Subgroup><Name>${name}:G2</Name></Subgroup></Group>`;
 
 const FET = `<fet>
+  <Subjects_List><Subject><Name>Math</Name></Subject></Subjects_List>
   <Teachers_List><Teacher><Name>A</Name></Teacher><Teacher><Name>B</Name></Teacher></Teachers_List>
   <Students_List><Year><Name>Y</Name>${group('C1')}${group('C2')}</Year></Students_List>
   <Activities_List>${activity(1, 'A', 'C1')}${activity(2, 'A', 'C1')}${activity(3, 'B', 'C2')}</Activities_List>
@@ -66,6 +67,28 @@ describe('Timetable editing', () => {
       [s.id, s.teacher, s.students, s.duration, s.day, s.hour, s.room].join('|')).sort();
     expect(view(saved)).toEqual(view(parsed));
     expect(edit.teacherNames(saved)).toEqual(['B', 'C']);
+  });
+
+  it('fills the weekly hours with support and activities on free times only', async () => {
+    const data = { teacher: 'A', subject: edit.SUPPORT, students: 'C1', duration: 2, room: '' };
+    const closed = closedTimes(`<fet><ConstraintBreakTimes><Break_Time><Day>lundi_m</Day><Hour>H4</Hour></Break_Time></ConstraintBreakTimes>
+      <ConstraintTeacherNotAvailableTimes><Teacher>A</Teacher><Not_Available_Time><Day>lundi_s</Day><Hour>H1</Hour></Not_Available_Time></ConstraintTeacherNotAvailableTimes></fet>`);
+    const free = edit.freeSlots(parsed, data, closed).map(s => `${s.day} ${s.hour}`);
+    // H1 and H2 are taught, H4 is a break, and a two-hour session cannot start at H4
+    expect(free.filter(s => s.startsWith('lundi'))).toEqual(['lundi_s H2', 'lundi_s H3']);
+
+    expect(edit.addSession(parsed, { ...data, day: 'lundi_s', hour: 'H2' })).toEqual([]);
+    expect(edit.addSession(parsed, { ...data, subject: edit.ACTIVITY, students: '', day: 'Mardi_m', hour: 'H1' })).toEqual([]);
+    expect(edit.setCeiling(parsed, 'A', 18)).toEqual([]);
+    expect(edit.weeklyHours(parsed, 'A')).toBe(6);
+
+    const xml = buildFet(parsed);
+    const saved = await service.parseFiles([new File([xml], 'saved.fet')]);
+    expect(edit.weeklyHours(saved, 'A')).toBe(6);
+    expect(edit.ceiling(saved, 'A')).toBe(18);
+    expect(edit.ceiling(saved, 'B')).toBe(edit.DEFAULT_CEILING);
+    expect(xml).toContain(`<Name>${edit.SUPPORT}</Name>`);
+    expect(xml).toContain(`<Name>${edit.ACTIVITY}</Name>`);
   });
 
   it('transfers from the screen, then undoes it', () => {

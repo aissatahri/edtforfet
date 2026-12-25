@@ -12,6 +12,11 @@ const HOUR_LABELS: Record<string, string[]> = {
   s: ['14:30', '15:30', '16:30', '17:30']
 };
 
+// Added to fill a teacher's weekly hours; an activity may have no class
+export const SUPPORT = 'الدعم التربوي';
+export const ACTIVITY = 'الأنشطة';
+export const DEFAULT_CEILING = 21;
+
 export interface Session {
   id: number;
   teacher: string;
@@ -43,6 +48,33 @@ export function sessions(parsed: any): Session[] {
 
 export function teacherNames(parsed: any): string[] {
   return (parsed?.teachers || []).map((t: any) => t.name).sort((a: string, b: string) => a.localeCompare(b, 'ar'));
+}
+
+export function weeklyHours(parsed: any, teacher: string): number {
+  return sessions(parsed).filter(s => s.teacher === teacher).reduce((sum, s) => sum + (s.duration || 1), 0);
+}
+
+export function ceiling(parsed: any, teacher: string): number {
+  return parsed.teachers.find((t: any) => t.name === teacher)?.target || DEFAULT_CEILING;
+}
+
+export function setCeiling(parsed: any, teacher: string, hours: number): string[] {
+  const found = parsed.teachers.find((t: any) => t.name === teacher);
+  if (!found || !Number.isInteger(hours) || hours < 1 || hours > 40) return ['أدخل عددا بين 1 و 40'];
+  found.target = hours;
+  return [];
+}
+
+/**
+ * Times where the session would clash with nothing. "closed" holds the breaks ("*|day|hour")
+ * and teacher unavailabilities ("teacher|day|hour") that must not be proposed either.
+ */
+export function freeSlots(parsed: any, data: Omit<Session, 'id' | 'day' | 'hour'>, closed: Set<string>) {
+  return DAYS.flatMap(day => HOURS.map(hour => ({ day, hour }))).filter(({ day, hour }) => {
+    const covered = HOURS.slice(HOURS.indexOf(hour), HOURS.indexOf(hour) + data.duration);
+    return !covered.some(h => closed.has(`*|${day}|${h}`) || closed.has(`${data.teacher}|${day}|${h}`)) &&
+      !conflicts(parsed, { ...data, id: 0, day, hour }).length;
+  });
 }
 
 // Subgroups attending a set (a year, a class or a group)
@@ -126,7 +158,8 @@ export function moveSession(parsed: any, id: number, day: string, hour: string, 
 }
 
 export function addSession(parsed: any, data: Omit<Session, 'id'>): string[] {
-  if (!data.teacher || !data.subject || !data.students) return ['اختر الأستاذ(ة) والمادة والقسم'];
+  if (!data.teacher || !data.subject) return ['اختر الأستاذ(ة) والمادة'];
+  if (!data.students && data.subject !== ACTIVITY) return ['اختر القسم'];
   const id = Math.max(0, ...sessions(parsed).map(s => s.id)) + 1;
   const session: Session = { ...data, id };
   const found = conflicts(parsed, session);

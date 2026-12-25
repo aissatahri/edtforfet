@@ -279,7 +279,9 @@ export class XmlParseService {
     for (let i = 0; i < teacherNodes.length; i++) {
       const teacher = teacherNodes[i];
       const name = this.textOf(teacher, 'Name') || '';
-      out.push({ name, days: [] });
+      // Weekly ceiling of the teacher; 0 when the file does not set one
+      const target = Number(this.textOf(teacher, 'Target_Number_of_Hours')) || 0;
+      out.push({ name, target, days: [] });
     }
     return out;
   }

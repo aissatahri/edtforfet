@@ -10,3 +10,7 @@ table { width: 100%; border-collapse: collapse; }
 th, td { border: 1px solid #999; padding: 4px; text-align: center; }
 .ok { color: #1b7f3b; }
 .errors { border: 1px solid #b00020; color: #b00020; padding: 8px; margin-bottom: 10px; }
+.ceiling { width: 4em; padding: 6px; }
+.under { color: #b36b00; }
+.over { color: #b00020; }
+.slot.chosen { font-weight: bold; outline: 2px solid #1b7f3b; }

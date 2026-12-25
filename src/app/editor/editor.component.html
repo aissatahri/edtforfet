@@ -11,6 +11,13 @@
           <option *ngFor="let t of teachers" [value]="t">{{ t }}</option>
         </select>
       </label>
+      <ng-container *ngIf="teacher">
+        <span [class.under]="hoursOf(teacher) < ceilingOf(teacher)" [class.over]="hoursOf(teacher) > ceilingOf(teacher)">
+          الساعات: <strong>{{ hoursOf(teacher) }}</strong> /
+        </span>
+        <input type="number" class="ceiling" min="1" max="40" title="الحصة الأسبوعية القانونية"
+               [value]="ceilingOf(teacher)" (change)="changeCeiling($any($event.target).value)">
+      </ng-container>
       <button type="button" class="danger" *ngIf="teacher" (click)="removeTeacher()">حذف هذا الأستاذ</button>
       <span class="grow"></span>
       <input type="text" [(ngModel)]="newTeacher" placeholder="اسم أستاذ جديد" (keydown.enter)="addTeacher()">
@@ -24,6 +31,21 @@
       <strong>لم يتم التعديل:</strong>
       <div *ngFor="let e of errors">{{ e }}</div>
     </div>
+
+    <ng-container *ngIf="!teacher && underCeiling.length">
+      <h3>أساتذة لم يستوفوا حصتهم ({{ underCeiling.length }})</h3>
+      <table>
+        <thead><tr><th>الأستاذ(ة)</th><th>الساعات</th><th>الحصة القانونية</th><th>الباقي</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let t of underCeiling">
+            <td><button type="button" class="link" (click)="select(t.name)">{{ t.name }}</button></td>
+            <td>{{ t.hours }}</td>
+            <td>{{ t.ceiling }}</td>
+            <td>{{ t.ceiling - t.hours }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </ng-container>
 
     <ng-container *ngIf="teacher">
       <div class="bar">
@@ -77,7 +99,7 @@
       <h3>إضافة حصة</h3>
       <div class="bar">
         <select [(ngModel)]="added.students">
-          <option value="">-- القسم --</option>
+          <option value="">{{ added.subject === 'الأنشطة' ? 'بدون قسم' : '-- القسم --' }}</option>
           <option *ngFor="let c of studentSets" [value]="c">{{ c }}</option>
         </select>
         <select [(ngModel)]="added.subject">
@@ -101,6 +123,13 @@
           <option *ngFor="let r of rooms" [value]="r">{{ r }}</option>
         </select>
         <button type="button" (click)="add()">➕ إضافة</button>
+      </div>
+      <div class="bar" *ngIf="suggestions as free">
+        <span>{{ free.length ? 'أوقات فارغة (اضغط للاختيار):' : 'لا يوجد وقت فارغ مناسب' }}</span>
+        <button type="button" class="slot" *ngFor="let slot of free"
+                [class.chosen]="added.day === slot.day && added.hour === slot.hour" (click)="pick(slot)">
+          {{ dayLabel(slot.day) }} {{ hourLabel(slot.day, slot.hour) }}
+        </button>
       </div>
     </ng-container>
   </ng-container>
