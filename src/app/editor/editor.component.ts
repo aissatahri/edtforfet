@@ -3,6 +3,7 @@ import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core
 import { FormsModule } from '@angular/forms';
 import { buildFet, closedTimes } from '../services/fet-export';
 import * as edit from '../services/timetable-edit';
+import { splitStudents } from '../services/xml-parse.service';
 
 @Component({
   selector: 'app-editor',
@@ -31,6 +32,8 @@ export class EditorComponent implements OnChanges {
   // Unsaved day/hour/room choices, by session id
   drafts: Record<number, { day: string; hour: string; room: string }> = {};
   added = { subject: '', students: '', duration: 1, day: '', hour: '', room: '' };
+  // Classes ticked for a support session or an activity: none, one or several
+  classes = new Set<string>();
 
   private closed = new Set<string>();
 
@@ -89,9 +92,8 @@ export class EditorComponent implements OnChanges {
 
   /** Free times for the session being added; null until its subject (and class) are chosen */
   get suggestions(): { day: string; hour: string }[] | null {
-    const { subject, students, room } = this.added;
-    if (!this.teacher || !subject || (!students && subject !== edit.ACTIVITY)) return null;
-    const data = { teacher: this.teacher, subject, students, room, duration: Number(this.added.duration) };
+    const data = this.newSession;
+    if (!this.teacher || !data.subject || (!data.students && !this.isExtra)) return null;
     return edit.freeSlots(this.parsed, data, this.closed);
   }
 
@@ -102,7 +104,21 @@ export class EditorComponent implements OnChanges {
 
   get studentSets(): string[] {
     const names = (this.parsed?.subgroups || []).flatMap((s: any) => [s.name, s.name.split(':')[0]]);
-    return this.unique([...names, ...edit.sessions(this.parsed).map(s => s.students)]);
+    return this.unique([...names, ...edit.sessions(this.parsed).flatMap(s => splitStudents(s.students))]);
+  }
+
+  get isExtra(): boolean {
+    return edit.isExtra(this.added.subject);
+  }
+
+  toggleClass(name: string) {
+    this.classes.has(name) ? this.classes.delete(name) : this.classes.add(name);
+  }
+
+  // The session being added, as it will be stored
+  private get newSession() {
+    const students = this.isExtra ? Array.from(this.classes).sort().join(' + ') : this.added.students;
+    return { ...this.added, students, duration: Number(this.added.duration), teacher: this.teacher };
   }
 
   get rooms(): string[] {
@@ -115,6 +131,7 @@ export class EditorComponent implements OnChanges {
 
   reset() {
     this.selected.clear();
+    this.classes.clear();
     this.drafts = {};
     this.errors = [];
     this.message = '';
@@ -214,9 +231,10 @@ export class EditorComponent implements OnChanges {
   }
 
   add() {
-    const data = { ...this.added, duration: Number(this.added.duration), teacher: this.teacher };
+    const data = this.newSession;
     if (this.apply(() => edit.addSession(this.parsed, data), 'تمت إضافة الحصة')) {
       this.added.day = this.added.hour = this.added.room = '';
+      this.classes.clear();
     }
   }
 }

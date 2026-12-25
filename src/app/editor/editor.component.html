@@ -68,7 +68,7 @@
         <tbody>
           <tr *ngFor="let s of rows">
             <td><input type="checkbox" [checked]="selected.has(s.id)" (change)="toggle(s.id)"></td>
-            <td><button type="button" class="link" title="تحديد كل حصص هذا القسم" (click)="selectClass(s.students)">{{ s.students }}</button></td>
+            <td><button type="button" class="link" title="تحديد كل حصص هذا القسم" (click)="selectClass(s.students)">{{ s.students || 'بدون قسم' }}</button></td>
             <td>{{ s.subject }}</td>
             <td>{{ s.duration }} س</td>
             <td>
@@ -98,8 +98,8 @@
 
       <h3>إضافة حصة</h3>
       <div class="bar">
-        <select [(ngModel)]="added.students">
-          <option value="">{{ added.subject === 'الأنشطة' ? 'بدون قسم' : '-- القسم --' }}</option>
+        <select [(ngModel)]="added.students" *ngIf="!isExtra">
+          <option value="">-- القسم --</option>
           <option *ngFor="let c of studentSets" [value]="c">{{ c }}</option>
         </select>
         <select [(ngModel)]="added.subject">
@@ -123,6 +123,12 @@
           <option *ngFor="let r of rooms" [value]="r">{{ r }}</option>
         </select>
         <button type="button" (click)="add()">➕ إضافة</button>
+      </div>
+      <div class="bar" *ngIf="isExtra">
+        <span>الأقسام المعنية (اختياري، يمكن اختيار عدة أقسام):</span>
+        <label class="class-choice" *ngFor="let c of studentSets">
+          <input type="checkbox" [checked]="classes.has(c)" (change)="toggleClass(c)"> <bdi>{{ c }}</bdi>
+        </label>
       </div>
       <div class="bar" *ngIf="suggestions as free">
         <span>{{ free.length ? 'أوقات فارغة (اضغط للاختيار):' : 'لا يوجد وقت فارغ مناسب' }}</span>

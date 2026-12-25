@@ -91,6 +91,37 @@ describe('Timetable editing', () => {
     expect(xml).toContain(`<Name>${edit.ACTIVITY}</Name>`);
   });
 
+  it('accepts support for no class or for several classes, and saves it for FET', async () => {
+    const base = { teacher: 'A', subject: edit.SUPPORT, duration: 1, room: '', day: 'Mardi_m' };
+    expect(edit.addSession(parsed, { ...base, students: '', hour: 'H1' })).toEqual([]);
+    expect(edit.addSession(parsed, { ...base, students: 'C1 + C2', hour: 'H2' })).toEqual([]);
+    // each of the classes is then busy
+    expect(edit.addSession(parsed, { ...base, teacher: 'B', students: 'C2:G1', hour: 'H2' }).length).toBe(1);
+
+    const xml = buildFet(parsed);
+    expect(xml).toContain('<Students>C1</Students><Students>C2</Students>');
+    expect(xml).not.toContain('<Students></Students>');
+    expect(xml).not.toContain('<Students/>');
+    const saved = await service.parseFiles([new File([xml], 'saved.fet')]);
+    expect(edit.sessions(saved).filter(s => s.subject === edit.SUPPORT).map(s => s.students).sort()).toEqual(['', 'C1 + C2']);
+  });
+
+  it('adds from the screen an activity for the ticked classes', () => {
+    const fixture = TestBed.createComponent(EditorComponent);
+    const component = fixture.componentInstance;
+    fixture.componentRef.setInput('parsed', parsed);
+    fixture.detectChanges();
+    component.teacher = 'A';
+    component.added.subject = edit.ACTIVITY;
+    component.toggleClass('C2');
+    component.toggleClass('C1');
+    component.added.day = 'Mardi_m';
+    component.added.hour = 'H1';
+    fixture.detectChanges();
+    component.add();
+    expect(edit.sessions(parsed).find(s => s.subject === edit.ACTIVITY)!.students).toBe('C1 + C2');
+  });
+
   it('transfers from the screen, then undoes it', () => {
     const fixture = TestBed.createComponent(EditorComponent);
     const component = fixture.componentInstance;

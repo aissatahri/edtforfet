@@ -1,5 +1,6 @@
 // Writes the edits back into the imported .fet file: everything that was not edited (subjects,
 // students, rooms, constraints...) stays as it was in the original.
+import { splitStudents } from './xml-parse.service';
 
 const child = (el: Element, ...tags: string[]) =>
   Array.from(el.children).find(c => tags.includes(c.tagName)) || null;
@@ -92,10 +93,17 @@ export function buildFet(parsed: any): string {
   for (const session of sessions.values()) {
     if (existing.has(session.id)) continue;
     activityList.appendChild(element(doc, 'Activity', {
-      Teacher: session.teacher, Subject: session.subject, Students: session.students,
+      Teacher: session.teacher, Subject: session.subject,
       Duration: session.duration, Total_Duration: session.duration, Id: session.id,
       Activity_Group_Id: 0, Active: 'true', Comments: ''
     }));
+    // FET wants one element per class, and none at all when the session has no class
+    const added = activityList.lastElementChild!;
+    for (const name of splitStudents(session.students)) {
+      const students = doc.createElement('Students');
+      students.textContent = name;
+      added.insertBefore(students, child(added, 'Duration'));
+    }
   }
 
   // The parts of a split activity share their teacher and total: split the group again if needed

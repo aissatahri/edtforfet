@@ -12,10 +12,12 @@ const HOUR_LABELS: Record<string, string[]> = {
   s: ['14:30', '15:30', '16:30', '17:30']
 };
 
-// Added to fill a teacher's weekly hours; an activity may have no class
+// Added to fill a teacher's weekly hours; they may have no class, or pupils of several classes
 export const SUPPORT = 'الدعم التربوي';
 export const ACTIVITY = 'الأنشطة';
 export const DEFAULT_CEILING = 21;
+
+export const isExtra = (subject: string) => subject === SUPPORT || subject === ACTIVITY;
 
 export interface Session {
   id: number;
@@ -159,7 +161,7 @@ export function moveSession(parsed: any, id: number, day: string, hour: string, 
 
 export function addSession(parsed: any, data: Omit<Session, 'id'>): string[] {
   if (!data.teacher || !data.subject) return ['اختر الأستاذ(ة) والمادة'];
-  if (!data.students && data.subject !== ACTIVITY) return ['اختر القسم'];
+  if (!data.students && !isExtra(data.subject)) return ['اختر القسم'];
   const id = Math.max(0, ...sessions(parsed).map(s => s.id)) + 1;
   const session: Session = { ...data, id };
   const found = conflicts(parsed, session);
