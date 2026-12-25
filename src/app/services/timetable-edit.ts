@@ -9,7 +9,7 @@ export const DAYS = Object.keys(DAY_NAMES).flatMap(day => [`${day}_m`, `${day}_s
 export const HOURS = ['H1', 'H2', 'H3', 'H4'];
 const HOUR_LABELS: Record<string, string[]> = {
   m: ['08:00', '09:00', '10:00', '11:00'],
-  s: ['14:30', '15:30', '16:30', '17:30']
+  s: ['14:00', '15:00', '16:00', '17:00']
 };
 
 // Added to fill a teacher's weekly hours; they may have no class, or pupils of several classes

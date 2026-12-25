@@ -1623,7 +1623,7 @@ export class AppComponent {
 
     // Define time slots with real hours
     // H1-H4 for morning (matin): 08:00-09:00, 09:00-10:00, 10:00-11:00, 11:00-12:00
-    // H1-H4 for afternoon (soir): 14:30-15:30, 15:30-16:30, 16:30-17:30, 17:30-18:30
+    // H1-H4 for afternoon (soir): 14:00-15:00, 15:00-16:00, 16:00-17:00, 17:00-18:00
     const morningHours = [
       { code: 'H1', label: '08:00 - 09:00' },
       { code: 'H2', label: '09:00 - 10:00' },
@@ -1631,10 +1631,10 @@ export class AppComponent {
       { code: 'H4', label: '11:00 - 12:00' }
     ];
     const afternoonHours = [
-      { code: 'H1', label: '14:30 - 15:30' },
-      { code: 'H2', label: '15:30 - 16:30' },
-      { code: 'H3', label: '16:30 - 17:30' },
-      { code: 'H4', label: '17:30 - 18:30' }
+      { code: 'H1', label: '14:00 - 15:00' },
+      { code: 'H2', label: '15:00 - 16:00' },
+      { code: 'H3', label: '16:00 - 17:00' },
+      { code: 'H4', label: '17:00 - 18:00' }
     ];
     
     // Combine all hours for display
@@ -1919,10 +1919,10 @@ export class AppComponent {
       { code: 'H4', label: '11:00 - 12:00', start: '11:00', end: '12:00' }
     ];
     const afternoonHours = [
-      { code: 'H1', label: '14:30 - 15:30', start: '14:30', end: '15:30' },
-      { code: 'H2', label: '15:30 - 16:30', start: '15:30', end: '16:30' },
-      { code: 'H3', label: '16:30 - 17:30', start: '16:30', end: '17:30' },
-      { code: 'H4', label: '17:30 - 18:30', start: '17:30', end: '18:30' }
+      { code: 'H1', label: '14:00 - 15:00', start: '14:00', end: '15:00' },
+      { code: 'H2', label: '15:00 - 16:00', start: '15:00', end: '16:00' },
+      { code: 'H3', label: '16:00 - 17:00', start: '16:00', end: '17:00' },
+      { code: 'H4', label: '17:00 - 18:00', start: '17:00', end: '18:00' }
     ];
     
     this.hoursList = [...morningHours.map(h => h.label), ...afternoonHours.map(h => h.label)];
@@ -2060,10 +2060,10 @@ export class AppComponent {
         'H4': '11:00 - 12:00'
       },
       's': {
-        'H1': '14:30 - 15:30',
-        'H2': '15:30 - 16:30',
-        'H3': '16:30 - 17:30',
-        'H4': '17:30 - 18:30'
+        'H1': '14:00 - 15:00',
+        'H2': '15:00 - 16:00',
+        'H3': '16:00 - 17:00',
+        'H4': '17:00 - 18:00'
       }
     };
     
