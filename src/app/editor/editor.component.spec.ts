@@ -157,6 +157,30 @@ describe('Timetable editing', () => {
     expect(edit.sessions(parsed)[0].hour).toBe('H4');
   });
 
+  it('takes the original file again when the saved data has none, keeping the changes', async () => {
+    const source = parsed.fetSource;
+    delete parsed.fetSource;
+    const fixture = TestBed.createComponent(EditorComponent);
+    const component = fixture.componentInstance;
+    fixture.componentRef.setInput('parsed', parsed);
+    fixture.detectChanges();
+    expect(parsed.closed).toBeUndefined();
+    component.select('A');
+    component.toggle(2);
+    component.target = 'B';
+    component.transfer();
+
+    const pick = (content: string) => component.attachSource({ files: [new File([content], 'x.fet')], value: '' } as any);
+    await pick('<fet></fet>');
+    expect(parsed.fetSource).toBeUndefined();
+    expect(component.errors.length).toBe(1);
+
+    const download = spyOn(HTMLAnchorElement.prototype, 'click');
+    await pick(source);
+    expect(download).toHaveBeenCalled();
+    expect(teacherOf(2)).toBe('B');
+  });
+
   it('transfers from the screen, then undoes it', () => {
     const fixture = TestBed.createComponent(EditorComponent);
     const component = fixture.componentInstance;

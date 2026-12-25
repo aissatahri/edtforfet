@@ -5,7 +5,7 @@
 
   <ng-container *ngIf="editable">
     <p class="notice notice-warning" *ngIf="!parsed.fetSource">
-      ⚠️ البيانات المحفوظة قديمة: أعد استيراد ملف <bdi>.fet</bdi> حتى تظهر أوقات التوقف وحتى يمكن حفظ الملف.
+      ⚠️ البيانات المحفوظة قديمة ولا تحتوي على أوقات التوقف: اضغط «حفظ ملف <bdi>.fet</bdi>» واختر الملف الأصلي، وستبقى تعديلاتك.
     </p>
     <div class="bar">
       <label>الأستاذ(ة)
@@ -26,7 +26,8 @@
       <input type="text" [(ngModel)]="newTeacher" placeholder="اسم أستاذ جديد" (keydown.enter)="addTeacher()">
       <button type="button" (click)="addTeacher()">➕ إضافة أستاذ</button>
       <button type="button" (click)="undo()" [disabled]="!history.length">↩️ تراجع</button>
-      <button type="button" (click)="saveFet()">💾 حفظ ملف <bdi>.fet</bdi></button>
+      <button type="button" (click)="saveFet(source)">💾 حفظ ملف <bdi>.fet</bdi></button>
+      <input #source type="file" accept=".fet" hidden (change)="attachSource(source)">
     </div>
 
     <p class="ok" *ngIf="message">✓ {{ message }}</p>

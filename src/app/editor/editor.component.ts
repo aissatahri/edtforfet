@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { buildFet, closedTimes } from '../services/fet-export';
+import { buildFet, closedTimes, isSourceOf } from '../services/fet-export';
 import * as edit from '../services/timetable-edit';
 import { splitStudents } from '../services/xml-parse.service';
 
@@ -49,13 +49,18 @@ export class EditorComponent implements OnChanges {
   // Times each teacher is not available, from the .fet file
   private unavailable = new Set<string>();
 
-  ngOnChanges() {
+  // Reads the unavailabilities of the file, and its breaks when none have been set on screen
+  private readClosedTimes() {
     const fromFile = Array.from(closedTimes(this.parsed?.fetSource));
     this.unavailable = new Set(fromFile.filter(key => !key.startsWith('*|')));
-    // The breaks of the file are the starting point; they can then be changed on screen
-    if (this.parsed && !this.parsed.closed) {
+    // Without the file, "closed" stays unset so that saving cannot erase the file's breaks
+    if (this.parsed?.fetSource && !this.parsed.closed) {
       this.parsed.closed = fromFile.filter(key => key.startsWith('*|')).map(key => key.slice(2));
     }
+  }
+
+  ngOnChanges() {
+    this.readClosedTimes();
     // A new import: nothing from the previous file applies
     this.history = [];
     this.teacher = '';
@@ -289,11 +294,31 @@ export class EditorComponent implements OnChanges {
     this.changed.emit();
   }
 
-  /** Downloads the imported .fet file with all the changes in it */
-  saveFet() {
-    if (!this.parsed.fetSource) {
+  /** Data saved by an older version has no source file: take it again, keeping the changes */
+  async attachSource(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const source = await file.text();
+    if (!isSourceOf(source, this.parsed)) {
       this.message = '';
-      this.errors = ['أعد استيراد ملف .fet ثم قم بالتعديلات: البيانات المحفوظة قديمة'];
+      this.errors = [`${file.name} ليس الملف الذي استوردت منه هذا الجدول`];
+      return;
+    }
+    this.parsed.fetSource = source;
+    this.parsed.fetName = file.name;
+    if (!this.parsed.closed?.length) delete this.parsed.closed;
+    this.readClosedTimes();
+    this.changed.emit();
+    this.saveFet();
+  }
+
+  /** Downloads the imported .fet file with all the changes in it */
+  saveFet(picker?: HTMLInputElement) {
+    if (!this.parsed.fetSource) {
+      this.errors = [];
+      this.message = 'اختر ملف .fet الأصلي لإتمام الحفظ (تعديلاتك محفوظة)';
+      picker?.click();
       return;
     }
     const url = URL.createObjectURL(new Blob([buildFet(this.parsed)], { type: 'application/xml' }));

@@ -36,6 +36,16 @@ export function closedTimes(fetSource: string | undefined): Set<string> {
   return closed;
 }
 
+/** True when "source" is the .fet file the sessions come from (most of them are found in it) */
+export function isSourceOf(source: string, parsed: any): boolean {
+  const doc = new DOMParser().parseFromString(source, 'application/xml');
+  const found = new Set(Array.from(doc.getElementsByTagName('Activity'))
+    .map(el => `${childText(el, 'Id')}|${childText(el, 'Subject')}`));
+  const sessions = parsed.activities.filter((a: any) => a.id);
+  return doc.documentElement.tagName === 'fet' &&
+    sessions.filter((a: any) => found.has(`${a.id}|${a.subject}`)).length > sessions.length * 0.8;
+}
+
 export function buildFet(parsed: any): string {
   const doc = new DOMParser().parseFromString(parsed.fetSource, 'application/xml');
   const list = (tag: string) => doc.getElementsByTagName(tag)[0];
