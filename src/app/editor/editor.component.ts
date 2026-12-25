@@ -5,6 +5,14 @@ import { buildFet, closedTimes } from '../services/fet-export';
 import * as edit from '../services/timetable-edit';
 import { splitStudents } from '../services/xml-parse.service';
 
+interface Cell {
+  day: string;
+  hour: string;
+  state: 'mine' | 'closed' | 'free' | 'away' | 'busy' | 'empty';
+  session?: edit.Session;
+  title: string;
+}
+
 @Component({
   selector: 'app-editor',
   standalone: true,
@@ -18,8 +26,11 @@ export class EditorComponent implements OnChanges {
 
   readonly days = edit.DAYS;
   readonly hours = edit.HOURS;
+  readonly dayNames = Object.entries(edit.DAY_NAMES).map(([key, label]) => ({ key, label }));
+  readonly periods = ['m', 's'];
   readonly dayLabel = edit.dayLabel;
   readonly hourLabel = edit.hourLabel;
+  readonly byIndex = (index: number) => index;
 
   teacher = '';
   newTeacher = '';
@@ -29,16 +40,22 @@ export class EditorComponent implements OnChanges {
   message = '';
   // One snapshot per applied change, for "undo"
   history: string[] = [];
-  // Unsaved day/hour/room choices, by session id
-  drafts: Record<number, { day: string; hour: string; room: string }> = {};
   added = { subject: '', students: '', duration: 1, day: '', hour: '', room: '' };
   // Classes ticked for a support session or an activity: none, one or several
   classes = new Set<string>();
+  // The session waiting for a click on its new time
+  moving: number | null = null;
 
-  private closed = new Set<string>();
+  // Times each teacher is not available, from the .fet file
+  private unavailable = new Set<string>();
 
   ngOnChanges() {
-    this.closed = closedTimes(this.parsed?.fetSource);
+    const fromFile = Array.from(closedTimes(this.parsed?.fetSource));
+    this.unavailable = new Set(fromFile.filter(key => !key.startsWith('*|')));
+    // The breaks of the file are the starting point; they can then be changed on screen
+    if (this.parsed && !this.parsed.closed) {
+      this.parsed.closed = fromFile.filter(key => key.startsWith('*|')).map(key => key.slice(2));
+    }
     // A new import: nothing from the previous file applies
     this.history = [];
     this.teacher = '';
@@ -56,8 +73,7 @@ export class EditorComponent implements OnChanges {
   get rows(): edit.Session[] {
     return edit.sessions(this.parsed)
       .filter(s => s.teacher === this.teacher)
-      .sort((a, b) => a.students.localeCompare(b.students) ||
-        this.days.indexOf(a.day) - this.days.indexOf(b.day) || a.hour.localeCompare(b.hour));
+      .sort((a, b) => this.days.indexOf(a.day) - this.days.indexOf(b.day) || a.hour.localeCompare(b.hour));
   }
 
   get subjects(): string[] {
@@ -90,25 +106,35 @@ export class EditorComponent implements OnChanges {
     this.reset();
   }
 
-  /** Free times for the session being added; null until its subject (and class) are chosen */
-  get suggestions(): { day: string; hour: string }[] | null {
-    const data = this.newSession;
-    if (!this.teacher || !data.subject || (!data.students && !this.isExtra)) return null;
-    return edit.freeSlots(this.parsed, data, this.closed);
-  }
-
-  pick(slot: { day: string; hour: string }) {
-    this.added.day = slot.day;
-    this.added.hour = slot.hour;
-  }
-
   get studentSets(): string[] {
     const names = (this.parsed?.subgroups || []).flatMap((s: any) => [s.name, s.name.split(':')[0]]);
     return this.unique([...names, ...edit.sessions(this.parsed).flatMap(s => splitStudents(s.students))]);
   }
 
+  /** Classes by level ("TCSF", "2SPF"...), each with its groups */
+  get levels() {
+    const classes = new Map<string, string[]>();
+    for (const name of this.studentSets) {
+      const base = name.replace(/[-_:]G\d+$/i, '');
+      const groups = classes.get(base) || [];
+      if (base !== name) groups.push(name);
+      classes.set(base, groups);
+    }
+    const levels = new Map<string, { name: string; groups: { name: string; short: string }[] }[]>();
+    for (const [name, groups] of classes) {
+      const level = name.replace(/[-_]?\d+([-_].*)?$/, '') || name;
+      levels.set(level, [...(levels.get(level) || []),
+        { name, groups: groups.map(g => ({ name: g, short: g.slice(name.length + 1) })) }]);
+    }
+    return Array.from(levels, ([level, list]) => ({ level, list }));
+  }
+
   get isExtra(): boolean {
     return edit.isExtra(this.added.subject);
+  }
+
+  get chosenClasses(): string {
+    return Array.from(this.classes).sort().join(' + ');
   }
 
   toggleClass(name: string) {
@@ -117,8 +143,96 @@ export class EditorComponent implements OnChanges {
 
   // The session being added, as it will be stored
   private get newSession() {
-    const students = this.isExtra ? Array.from(this.classes).sort().join(' + ') : this.added.students;
+    const students = this.isExtra ? this.chosenClasses : this.added.students;
     return { ...this.added, students, duration: Number(this.added.duration), teacher: this.teacher };
+  }
+
+  get movingSession(): edit.Session | undefined {
+    return this.rows.find(s => s.id === this.moving);
+  }
+
+  /** The session looking for a time: the one being moved, else the one being added once described */
+  private get seeking() {
+    if (this.movingSession) return this.movingSession;
+    const data = this.newSession;
+    return data.subject && (data.students || this.isExtra) ? data : null;
+  }
+
+  /** The teacher's week: one row per day, the four morning then the four afternoon hours */
+  get week(): { label: string; cells: Cell[] }[] {
+    const rows = this.rows;
+    const seeking = this.seeking;
+    const free = new Set(seeking
+      ? edit.freeSlots(this.parsed, seeking, this.unavailable).map(s => `${s.day}|${s.hour}`)
+      : []);
+    return this.dayNames.map(({ key, label }) => ({
+      label,
+      cells: this.periods.flatMap(period => this.hours.map(hour =>
+        this.cell(`${key}_${period}`, hour, rows, seeking, free)))
+    }));
+  }
+
+  private cell(day: string, hour: string, rows: edit.Session[], seeking: any, free: Set<string>): Cell {
+    const when = `${edit.dayLabel(day)} ${edit.hourLabel(day, hour)}`;
+    const session = rows.find(s => s.day === day && edit.coveredHours(s.hour, s.duration).includes(hour));
+    if (session) return { day, hour, session, state: 'mine', title: `${when} - اضغط لنقل الحصة` };
+    if (edit.isClosed(this.parsed, day, hour)) return { day, hour, state: 'closed', title: 'المؤسسة متوقفة' };
+    if (free.has(`${day}|${hour}`)) return { day, hour, state: 'free', title: when };
+    if (this.unavailable.has(`${this.teacher}|${day}|${hour}`)) {
+      return { day, hour, state: 'away', title: 'الأستاذ(ة) غير متاح(ة)' };
+    }
+    if (!seeking) return { day, hour, state: 'empty', title: when };
+    const why = edit.conflicts(this.parsed, { ...seeking, id: seeking.id || 0, day, hour });
+    return { day, hour, state: 'busy', title: why.join('\n') };
+  }
+
+  isChosen(cell: Cell): boolean {
+    return this.moving === null && cell.day === this.added.day && cell.hour === this.added.hour;
+  }
+
+  click(cell: Cell) {
+    if (cell.session) {
+      this.startMove(cell.session);
+      return;
+    }
+    if (cell.state !== 'free') {
+      if (cell.title && cell.state !== 'empty') this.errors = cell.title.split('\n');
+      return;
+    }
+    this.errors = [];
+    const session = this.movingSession;
+    if (session) {
+      this.apply(() => edit.moveSession(this.parsed, session.id, cell.day, cell.hour, session.room), 'تم نقل الحصة');
+    } else {
+      this.added.day = cell.day;
+      this.added.hour = cell.hour;
+    }
+  }
+
+  startMove(session: edit.Session) {
+    this.moving = this.moving === session.id ? null : session.id;
+    this.errors = [];
+    this.message = '';
+  }
+
+  changeRoom(session: edit.Session, room: string) {
+    this.apply(() => edit.moveSession(this.parsed, session.id, session.day, session.hour, room), 'تم تغيير القاعة');
+  }
+
+  isClosed(day: string, period: string, hour: string): boolean {
+    return edit.isClosed(this.parsed, `${day}_${period}`, hour);
+  }
+
+  toggleClosed(day: string, period: string, hours: string[] = this.hours) {
+    this.apply(() => edit.toggleClosed(this.parsed, `${day}_${period}`, hours), 'تم تعديل أوقات التوقف');
+  }
+
+  get closedCount(): number {
+    return this.parsed?.closed?.length || 0;
+  }
+
+  get inClosedTimes(): edit.Session[] {
+    return edit.sessionsInClosedTimes(this.parsed);
   }
 
   get rooms(): string[] {
@@ -132,19 +246,11 @@ export class EditorComponent implements OnChanges {
   reset() {
     this.selected.clear();
     this.classes.clear();
-    this.drafts = {};
+    this.added.day = this.added.hour = '';
+    this.moving = null;
     this.errors = [];
     this.message = '';
     this.target = '';
-  }
-
-  draft(session: edit.Session) {
-    return this.drafts[session.id] ||= { day: session.day, hour: session.hour, room: session.room };
-  }
-
-  isModified(session: edit.Session): boolean {
-    const d = this.drafts[session.id];
-    return !!d && (d.day !== session.day || d.hour !== session.hour || d.room !== session.room);
   }
 
   toggle(id: number) {
@@ -157,7 +263,8 @@ export class EditorComponent implements OnChanges {
 
   /** Runs a change; keeps a snapshot and saves only if it was accepted */
   private apply(change: () => string[], done: string): boolean {
-    const before = JSON.stringify({ activities: this.parsed.activities, teachers: this.parsed.teachers });
+    const { activities, teachers, closed } = this.parsed;
+    const before = JSON.stringify({ activities, teachers, closed });
     const errors = change();
     if (errors.length) {
       this.errors = errors;
@@ -220,11 +327,6 @@ export class EditorComponent implements OnChanges {
     this.apply(() => edit.transfer(this.parsed, ids, to), `تم تحويل ${ids.length} حصة إلى ${to}`);
   }
 
-  save(session: edit.Session) {
-    const d = this.draft(session);
-    this.apply(() => edit.moveSession(this.parsed, session.id, d.day, d.hour, d.room), 'تم تعديل الحصة');
-  }
-
   remove(session: edit.Session) {
     if (!confirm(`حذف حصة ${session.students} (${session.subject})؟`)) return;
     this.apply(() => edit.removeSession(this.parsed, session.id), 'تم حذف الحصة');
@@ -232,9 +334,6 @@ export class EditorComponent implements OnChanges {
 
   add() {
     const data = this.newSession;
-    if (this.apply(() => edit.addSession(this.parsed, data), 'تمت إضافة الحصة')) {
-      this.added.day = this.added.hour = this.added.room = '';
-      this.classes.clear();
-    }
+    this.apply(() => edit.addSession(this.parsed, data), 'تمت إضافة الحصة');
   }
 }

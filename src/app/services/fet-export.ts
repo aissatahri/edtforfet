@@ -145,8 +145,26 @@ export function buildFet(parsed: any): string {
     }
   }
 
-  // Day and hour of each session
   const timeList = list('Time_Constraints_List');
+
+  // Times when the whole school is stopped, as set on screen
+  if (parsed.closed) {
+    Array.from(timeList.getElementsByTagName('ConstraintBreakTimes')).forEach(el => el.remove());
+    if (parsed.closed.length) {
+      const breaks = element(doc, 'ConstraintBreakTimes', {
+        Weight_Percentage: 100, Number_of_Break_Times: parsed.closed.length
+      });
+      for (const key of parsed.closed) {
+        const [day, hour] = key.split('|');
+        breaks.appendChild(element(doc, 'Break_Time', { Day: day, Hour: hour }));
+      }
+      setChild(breaks, 'Active', 'true');
+      setChild(breaks, 'Comments', '');
+      timeList.appendChild(breaks);
+    }
+  }
+
+  // Day and hour of each session
   const timed = new Set<number>();
   for (const el of Array.from(timeList.getElementsByTagName('ConstraintActivityPreferredStartingTime'))) {
     const session = sessions.get(Number(childText(el, 'Activity_Id')));

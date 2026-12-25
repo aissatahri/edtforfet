@@ -71,11 +71,11 @@ export function setCeiling(parsed: any, teacher: string, hours: number): string[
  * Times where the session would clash with nothing. "closed" holds the breaks ("*|day|hour")
  * and teacher unavailabilities ("teacher|day|hour") that must not be proposed either.
  */
-export function freeSlots(parsed: any, data: Omit<Session, 'id' | 'day' | 'hour'>, closed: Set<string>) {
+export function freeSlots(parsed: any, data: Omit<Session, 'id' | 'day' | 'hour'> & { id?: number }, closed: Set<string>) {
   return DAYS.flatMap(day => HOURS.map(hour => ({ day, hour }))).filter(({ day, hour }) => {
     const covered = HOURS.slice(HOURS.indexOf(hour), HOURS.indexOf(hour) + data.duration);
     return !covered.some(h => closed.has(`*|${day}|${h}`) || closed.has(`${data.teacher}|${day}|${h}`)) &&
-      !conflicts(parsed, { ...data, id: 0, day, hour }).length;
+      !conflicts(parsed, { ...data, id: data.id || 0, day, hour }).length;
   });
 }
 
@@ -94,6 +94,28 @@ function overlaps(a: Session, b: Session): boolean {
   return start < other + (b.duration || 1) && other < start + (a.duration || 1);
 }
 
+/** True when the whole school is stopped; parsed.closed lists these times as "day|hour" */
+export function isClosed(parsed: any, day: string, hour: string): boolean {
+  return !!parsed.closed?.includes(`${day}|${hour}`);
+}
+
+/** Closes all the listed times, or opens them again if they are all closed already */
+export function toggleClosed(parsed: any, day: string, hours: string[]): string[] {
+  const keys = hours.map(hour => `${day}|${hour}`);
+  const others = (parsed.closed || []).filter((key: string) => !keys.includes(key));
+  parsed.closed = hours.every(hour => isClosed(parsed, day, hour)) ? others : [...others, ...keys];
+  return [];
+}
+
+export function coveredHours(hour: string, duration: number): string[] {
+  const start = HOURS.indexOf(hour);
+  return HOURS.slice(start, start + (duration || 1));
+}
+
+export function sessionsInClosedTimes(parsed: any): Session[] {
+  return sessions(parsed).filter(s => coveredHours(s.hour, s.duration).some(h => isClosed(parsed, s.day, h)));
+}
+
 /** Why "session" cannot be where it is, given all the other sessions */
 export function conflicts(parsed: any, session: Session): string[] {
   const start = HOURS.indexOf(session.hour);
@@ -102,6 +124,9 @@ export function conflicts(parsed: any, session: Session): string[] {
 
   const classes = attendees(parsed, session.students);
   const found: string[] = [];
+  if (coveredHours(session.hour, session.duration).some(h => isClosed(parsed, session.day, h))) {
+    found.push(`المؤسسة متوقفة يوم ${dayLabel(session.day)}`);
+  }
   for (const other of sessions(parsed)) {
     if (other.id === session.id || !overlaps(session, other)) continue;
     const when = `${dayLabel(other.day)} ${hourLabel(other.day, other.hour)}`;

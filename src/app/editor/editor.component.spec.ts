@@ -122,6 +122,41 @@ describe('Timetable editing', () => {
     expect(edit.sessions(parsed).find(s => s.subject === edit.ACTIVITY)!.students).toBe('C1 + C2');
   });
 
+  it('refuses the times when the school is stopped, and saves them for FET', async () => {
+    const data = { teacher: 'A', subject: edit.SUPPORT, students: '', duration: 2, room: '' };
+    edit.toggleClosed(parsed, 'Mercredi_s', ['H2']);
+    expect(edit.addSession(parsed, { ...data, day: 'Mercredi_s', hour: 'H1' }).length).toBe(1);
+    expect(edit.freeSlots(parsed, data, new Set()).some(s => s.day === 'Mercredi_s' && s.hour === 'H1')).toBeFalse();
+
+    edit.toggleClosed(parsed, 'lundi_m', ['H1']);
+    expect(edit.sessionsInClosedTimes(parsed).map(s => s.id)).toEqual([1, 3]);
+
+    const closed = Array.from(closedTimes(buildFet(parsed))).sort();
+    expect(closed).toEqual(['*|Mercredi_s|H2', '*|lundi_m|H1']);
+    edit.toggleClosed(parsed, 'lundi_m', ['H1']);
+    edit.toggleClosed(parsed, 'Mercredi_s', ['H2']);
+    expect(closedTimes(buildFet(parsed)).size).toBe(0);
+  });
+
+  it('moves a session with a click in the week, on free times only', () => {
+    const fixture = TestBed.createComponent(EditorComponent);
+    const component = fixture.componentInstance;
+    fixture.componentRef.setInput('parsed', parsed);
+    fixture.detectChanges();
+    component.select('A');
+    edit.toggleClosed(parsed, 'lundi_m', ['H3']);
+    fixture.detectChanges();
+
+    const cells = () => fixture.nativeElement.querySelectorAll('.week tbody tr:first-child td') as NodeListOf<HTMLElement>;
+    cells()[0].click(); // the first session
+    fixture.detectChanges();
+    expect(cells()[2].className).toBe('closed');
+    cells()[2].click();
+    expect(edit.sessions(parsed)[0].hour).toBe('H1');
+    cells()[3].click();
+    expect(edit.sessions(parsed)[0].hour).toBe('H4');
+  });
+
   it('transfers from the screen, then undoes it', () => {
     const fixture = TestBed.createComponent(EditorComponent);
     const component = fixture.componentInstance;
@@ -136,7 +171,7 @@ describe('Timetable editing', () => {
     component.transfer();
     fixture.detectChanges();
     expect(teacherOf(2)).toBe('B');
-    expect(fixture.nativeElement.querySelectorAll('tbody tr').length).toBe(1);
+    expect(fixture.nativeElement.querySelectorAll('.sessions tbody tr').length).toBe(1);
 
     component.undo();
     expect(teacherOf(2)).toBe('A');

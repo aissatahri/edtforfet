@@ -4,6 +4,9 @@
   </p>
 
   <ng-container *ngIf="editable">
+    <p class="notice notice-warning" *ngIf="!parsed.fetSource">
+      ⚠️ البيانات المحفوظة قديمة: أعد استيراد ملف <bdi>.fet</bdi> حتى تظهر أوقات التوقف وحتى يمكن حفظ الملف.
+    </p>
     <div class="bar">
       <label>الأستاذ(ة)
         <select [(ngModel)]="teacher" (change)="reset()">
@@ -32,6 +35,29 @@
       <div *ngFor="let e of errors">{{ e }}</div>
     </div>
 
+    <details class="closed-times">
+      <summary>🚫 أوقات توقف المؤسسة ({{ closedCount }} ساعة)</summary>
+      <p>اضغط على ساعة، أو على «صباحا» / «مساء» لإغلاق نصف يوم كامل أو فتحه.</p>
+      <table>
+        <tbody>
+          <tr *ngFor="let d of dayNames">
+            <th>{{ d.label }}</th>
+            <ng-container *ngFor="let p of periods">
+              <td><button type="button" class="half" (click)="toggleClosed(d.key, p)">{{ p === 'm' ? 'صباحا' : 'مساء' }}</button></td>
+              <td *ngFor="let h of hours">
+                <button type="button" class="time" [class.off]="isClosed(d.key, p, h)"
+                        (click)="toggleClosed(d.key, p, [h])">{{ hourLabel(d.key + '_' + p, h) }}</button>
+              </td>
+            </ng-container>
+          </tr>
+        </tbody>
+      </table>
+    </details>
+    <p class="errors" *ngIf="inClosedTimes.length">
+      ⚠️ {{ inClosedTimes.length }} حصة مبرمجة في وقت توقف المؤسسة:
+      <button type="button" class="link" *ngFor="let s of inClosedTimes.slice(0, 8)" (click)="select(s.teacher)">{{ s.teacher }} ({{ dayLabel(s.day) }})</button>
+    </p>
+
     <ng-container *ngIf="!teacher && underCeiling.length">
       <h3>أساتذة لم يستوفوا حصتهم ({{ underCeiling.length }})</h3>
       <table>
@@ -48,6 +74,76 @@
     </ng-container>
 
     <ng-container *ngIf="teacher">
+      <section class="add">
+        <strong>➕ إضافة حصة</strong>
+        <div class="bar">
+          <select [(ngModel)]="added.subject">
+            <option value="">-- المادة --</option>
+            <option *ngFor="let m of subjects" [value]="m">{{ m }}</option>
+          </select>
+          <select [(ngModel)]="added.students" *ngIf="!isExtra">
+            <option value="">-- القسم --</option>
+            <option *ngFor="let c of studentSets" [value]="c">{{ c }}</option>
+          </select>
+          <select [(ngModel)]="added.duration">
+            <option [ngValue]="1">ساعة</option>
+            <option [ngValue]="2">ساعتان</option>
+          </select>
+          <select [(ngModel)]="added.room">
+            <option value="">-- القاعة --</option>
+            <option *ngFor="let r of rooms" [value]="r">{{ r }}</option>
+          </select>
+          <button type="button" class="primary" (click)="add()" [disabled]="!added.hour">إضافة</button>
+          <span *ngIf="added.hour">{{ dayLabel(added.day) }} {{ hourLabel(added.day, added.hour) }}</span>
+          <span *ngIf="!added.hour">ثم اختر وقتا أخضر في الجدول</span>
+        </div>
+        <div *ngIf="isExtra" class="levels">
+          <div class="bar">
+            <span>الأقسام (اختياري): <strong><bdi>{{ chosenClasses || 'بدون قسم' }}</bdi></strong></span>
+            <button type="button" class="link" *ngIf="classes.size" (click)="classes.clear()">مسح</button>
+          </div>
+          <div class="level" *ngFor="let l of levels; trackBy: byIndex">
+            <bdi class="level-name">{{ l.level }}</bdi>
+            <span class="class-choice" *ngFor="let c of l.list; trackBy: byIndex">
+              <button type="button" [class.on]="classes.has(c.name)" (click)="toggleClass(c.name)"><bdi>{{ c.name }}</bdi></button>
+              <button type="button" class="group" *ngFor="let g of c.groups; trackBy: byIndex"
+                      [class.on]="classes.has(g.name)" (click)="toggleClass(g.name)">{{ g.short }}</button>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <p class="moving" *ngIf="movingSession as m">
+        ↔️ نقل <bdi>{{ m.students || m.subject }}</bdi>: اختر وقتا أخضر في الجدول.
+        <button type="button" class="link" (click)="startMove(m)">إلغاء</button>
+      </p>
+      <div class="legend">
+        <span class="mine">حصص الأستاذ(ة)</span><span class="free">وقت مناسب</span><span class="busy">مشغول</span>
+        <span class="away">غير متاح</span><span class="closed">المؤسسة متوقفة</span>
+      </div>
+      <div class="week">
+        <table>
+          <thead>
+            <tr><th rowspan="2">اليوم</th><th colspan="4">صباحا</th><th colspan="4">مساء</th></tr>
+            <tr>
+              <ng-container *ngFor="let p of periods"><th *ngFor="let h of hours">{{ hourLabel('x_' + p, h) }}</th></ng-container>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let row of week; trackBy: byIndex">
+              <th>{{ row.label }}</th>
+              <td *ngFor="let c of row.cells; trackBy: byIndex" [class]="c.state" [class.chosen]="isChosen(c)"
+                  [class.current]="c.session && c.session.id === moving" [title]="c.title" (click)="click(c)">
+                <ng-container *ngIf="c.session as s">
+                  <strong><bdi>{{ s.students || 'بدون قسم' }}</bdi></strong>
+                  <small>{{ s.subject }}<ng-container *ngIf="s.room"> · {{ s.room }}</ng-container></small>
+                </ng-container>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
       <div class="bar">
         <span>الحصص المحددة: {{ selected.size }}</span>
         <label>تحويلها إلى
@@ -61,82 +157,31 @@
         <button type="button" (click)="transfer()" [disabled]="!selected.size || !target">🔁 تحويل</button>
       </div>
 
-      <table>
+      <table class="sessions">
         <thead>
-          <tr><th></th><th>القسم</th><th>المادة</th><th>المدة</th><th>اليوم</th><th>الساعة</th><th>القاعة</th><th></th></tr>
+          <tr><th></th><th>القسم</th><th>المادة</th><th>الوقت</th><th>المدة</th><th>القاعة</th><th></th></tr>
         </thead>
         <tbody>
           <tr *ngFor="let s of rows">
             <td><input type="checkbox" [checked]="selected.has(s.id)" (change)="toggle(s.id)"></td>
             <td><button type="button" class="link" title="تحديد كل حصص هذا القسم" (click)="selectClass(s.students)">{{ s.students || 'بدون قسم' }}</button></td>
             <td>{{ s.subject }}</td>
+            <td>{{ dayLabel(s.day) }} {{ hourLabel(s.day, s.hour) }}</td>
             <td>{{ s.duration }} س</td>
             <td>
-              <select [(ngModel)]="draft(s).day">
-                <option *ngFor="let d of days" [value]="d">{{ dayLabel(d) }}</option>
-              </select>
-            </td>
-            <td>
-              <select [(ngModel)]="draft(s).hour">
-                <option *ngFor="let h of hours" [value]="h">{{ hourLabel(draft(s).day, h) }}</option>
-              </select>
-            </td>
-            <td>
-              <select [(ngModel)]="draft(s).room">
+              <select [ngModel]="s.room" (ngModelChange)="changeRoom(s, $event)">
                 <option value="">—</option>
                 <option *ngFor="let r of rooms" [value]="r">{{ r }}</option>
               </select>
             </td>
             <td>
-              <button type="button" *ngIf="isModified(s)" (click)="save(s)">💾 حفظ</button>
+              <button type="button" (click)="startMove(s)">↔️ نقل</button>
               <button type="button" class="danger" (click)="remove(s)">حذف</button>
             </td>
           </tr>
-          <tr *ngIf="!rows.length"><td colspan="8">لا توجد حصص لهذا الأستاذ</td></tr>
+          <tr *ngIf="!rows.length"><td colspan="7">لا توجد حصص لهذا الأستاذ</td></tr>
         </tbody>
       </table>
-
-      <h3>إضافة حصة</h3>
-      <div class="bar">
-        <select [(ngModel)]="added.students" *ngIf="!isExtra">
-          <option value="">-- القسم --</option>
-          <option *ngFor="let c of studentSets" [value]="c">{{ c }}</option>
-        </select>
-        <select [(ngModel)]="added.subject">
-          <option value="">-- المادة --</option>
-          <option *ngFor="let m of subjects" [value]="m">{{ m }}</option>
-        </select>
-        <select [(ngModel)]="added.duration">
-          <option [ngValue]="1">ساعة</option>
-          <option [ngValue]="2">ساعتان</option>
-        </select>
-        <select [(ngModel)]="added.day">
-          <option value="">-- اليوم --</option>
-          <option *ngFor="let d of days" [value]="d">{{ dayLabel(d) }}</option>
-        </select>
-        <select [(ngModel)]="added.hour">
-          <option value="">-- الساعة --</option>
-          <option *ngFor="let h of hours" [value]="h">{{ hourLabel(added.day || 'x_m', h) }}</option>
-        </select>
-        <select [(ngModel)]="added.room">
-          <option value="">-- القاعة --</option>
-          <option *ngFor="let r of rooms" [value]="r">{{ r }}</option>
-        </select>
-        <button type="button" (click)="add()">➕ إضافة</button>
-      </div>
-      <div class="bar" *ngIf="isExtra">
-        <span>الأقسام المعنية (اختياري، يمكن اختيار عدة أقسام):</span>
-        <label class="class-choice" *ngFor="let c of studentSets">
-          <input type="checkbox" [checked]="classes.has(c)" (change)="toggleClass(c)"> <bdi>{{ c }}</bdi>
-        </label>
-      </div>
-      <div class="bar" *ngIf="suggestions as free">
-        <span>{{ free.length ? 'أوقات فارغة (اضغط للاختيار):' : 'لا يوجد وقت فارغ مناسب' }}</span>
-        <button type="button" class="slot" *ngFor="let slot of free"
-                [class.chosen]="added.day === slot.day && added.hour === slot.hour" (click)="pick(slot)">
-          {{ dayLabel(slot.day) }} {{ hourLabel(slot.day, slot.hour) }}
-        </button>
-      </div>
     </ng-container>
   </ng-container>
 </div>
