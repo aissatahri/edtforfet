@@ -531,7 +531,7 @@ export class AppComponent {
     
     // Prepare table data - RTL order (hours first, then day at the end)
     const reversedHours = [...this.hoursList].reverse();
-    // Inverse hour format: 09:30-08:30 instead of 08:30-09:30
+    // Inverse hour format: 09:00-08:00 instead of 08:00-09:00
     const formattedHours = reversedHours.map(h => {
       const parts = h.split('-');
       if (parts.length === 2) {
@@ -814,7 +814,7 @@ export class AppComponent {
       
       // Prepare table data - RTL order (hours first, then day at the end)
       const reversedHours = [...this.hoursList].reverse();
-      // Inverse hour format: 09:30-08:30 instead of 08:30-09:30
+      // Inverse hour format: 09:00-08:00 instead of 08:00-09:00
       const formattedHours = reversedHours.map(h => {
         const parts = h.split('-');
         if (parts.length === 2) {
@@ -1622,13 +1622,13 @@ export class AppComponent {
     }
 
     // Define time slots with real hours
-    // H1-H4 for morning (matin): 08:30-09:30, 09:30-10:30, 10:30-11:30, 11:30-12:30
+    // H1-H4 for morning (matin): 08:00-09:00, 09:00-10:00, 10:00-11:00, 11:00-12:00
     // H1-H4 for afternoon (soir): 14:30-15:30, 15:30-16:30, 16:30-17:30, 17:30-18:30
     const morningHours = [
-      { code: 'H1', label: '08:30 - 09:30' },
-      { code: 'H2', label: '09:30 - 10:30' },
-      { code: 'H3', label: '10:30 - 11:30' },
-      { code: 'H4', label: '11:30 - 12:30' }
+      { code: 'H1', label: '08:00 - 09:00' },
+      { code: 'H2', label: '09:00 - 10:00' },
+      { code: 'H3', label: '10:00 - 11:00' },
+      { code: 'H4', label: '11:00 - 12:00' }
     ];
     const afternoonHours = [
       { code: 'H1', label: '14:30 - 15:30' },
@@ -1913,10 +1913,10 @@ export class AppComponent {
     
     // Define time slots with real hours
     const morningHours = [
-      { code: 'H1', label: '08:30 - 09:30', start: '08:30', end: '09:30' },
-      { code: 'H2', label: '09:30 - 10:30', start: '09:30', end: '10:30' },
-      { code: 'H3', label: '10:30 - 11:30', start: '10:30', end: '11:30' },
-      { code: 'H4', label: '11:30 - 12:30', start: '11:30', end: '12:30' }
+      { code: 'H1', label: '08:00 - 09:00', start: '08:00', end: '09:00' },
+      { code: 'H2', label: '09:00 - 10:00', start: '09:00', end: '10:00' },
+      { code: 'H3', label: '10:00 - 11:00', start: '10:00', end: '11:00' },
+      { code: 'H4', label: '11:00 - 12:00', start: '11:00', end: '12:00' }
     ];
     const afternoonHours = [
       { code: 'H1', label: '14:30 - 15:30', start: '14:30', end: '15:30' },
@@ -2041,7 +2041,7 @@ export class AppComponent {
     return rooms.sort().join('::');
   }
 
-  // Get hour label from hour code (e.g., "lundi_m_H1" -> "08:30 - 09:30")
+  // Get hour label from hour code (e.g., "lundi_m_H1" -> "08:00 - 09:00")
   getHourLabel(hourCode: string): string {
     if (!hourCode) return '';
     
@@ -2054,10 +2054,10 @@ export class AppComponent {
     
     const hourMap: any = {
       'm': {
-        'H1': '08:30 - 09:30',
-        'H2': '09:30 - 10:30',
-        'H3': '10:30 - 11:30',
-        'H4': '11:30 - 12:30'
+        'H1': '08:00 - 09:00',
+        'H2': '09:00 - 10:00',
+        'H3': '10:00 - 11:00',
+        'H4': '11:00 - 12:00'
       },
       's': {
         'H1': '14:30 - 15:30',

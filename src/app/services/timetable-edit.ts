@@ -8,7 +8,7 @@ export const DAY_NAMES: Record<string, string> = {
 export const DAYS = Object.keys(DAY_NAMES).flatMap(day => [`${day}_m`, `${day}_s`]);
 export const HOURS = ['H1', 'H2', 'H3', 'H4'];
 const HOUR_LABELS: Record<string, string[]> = {
-  m: ['08:30', '09:30', '10:30', '11:30'],
+  m: ['08:00', '09:00', '10:00', '11:00'],
   s: ['14:30', '15:30', '16:30', '17:30']
 };
 
